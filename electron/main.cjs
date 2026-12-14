@@ -1,0 +1,178 @@
+'use strict'
+
+const { app, BrowserWindow, ipcMain, protocol, session, safeStorage, shell, dialog, Menu, nativeTheme } = require('electron')
+const fs = require('node:fs')
+const path = require('node:path')
+const { fileURLToPath } = require('node:url')
+const { assertTrustedSender, assetFileUrl, httpUrl, isTrustedPage } = require('./security.cjs')
+const { createSecretStore } = require('./secrets.cjs')
+const { installNetworkBridge } = require('./network.cjs')
+const SECRET_KEYS = require('./secret-keys.json')
+
+app.setName('Elsewhere')
+// A fixed origin and profile location preserve IndexedDB across reinstall/update and portable launches.
+if (process.env.ELSEWHERE_TEST_DATA) app.setPath('userData', path.resolve(process.env.ELSEWHERE_TEST_DATA))
+else if (!app.isPackaged) app.setPath('userData', path.join(app.getPath('appData'), 'Elsewhere Windows Dev'))
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }])
+
+let win
+let stopNetwork
+const hasLock = app.requestSingleInstanceLock()
+if (!hasLock) app.quit()
+else {
+  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus() } })
+  app.whenReady().then(start).catch((error) => {
+    dialog.showErrorBox('Elsewhere 无法启动', error instanceof Error ? error.message : String(error))
+    app.quit()
+  })
+}
+
+const csp = [
+  "default-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https: http:",
+  "font-src 'self' data:",
+  "connect-src 'self' https: http: wss: ws: blob:",
+  "worker-src 'self' blob:",
+  "media-src 'self' data: blob: https: http:",
+  "frame-src 'none'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ')
+
+async function start() {
+  const root = path.join(__dirname, '..', 'dist')
+  if (!fs.existsSync(path.join(root, 'index.html'))) throw new Error('缺少界面文件，请先构建项目或重新安装完整应用。')
+  protocol.handle('app', async (request) => {
+    try {
+      const fileUrl = assetFileUrl(request.url, root)
+      const file = fileURLToPath(fileUrl)
+      const extension = path.extname(file).toLowerCase()
+      const contentType = ({
+        '.html': 'text/html; charset=utf-8',
+        '.js': 'text/javascript; charset=utf-8',
+        '.css': 'text/css; charset=utf-8',
+        '.svg': 'image/svg+xml',
+        '.png': 'image/png',
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.webp': 'image/webp',
+        '.woff': 'font/woff',
+        '.woff2': 'font/woff2',
+        '.ttf': 'font/ttf',
+        '.wasm': 'application/wasm',
+        '.json': 'application/json; charset=utf-8',
+        '.txt': 'text/plain; charset=utf-8',
+      })[extension] || 'application/octet-stream'
+      const headers = new Headers({
+        'Content-Type': contentType,
+        'Content-Security-Policy': csp,
+        'X-Content-Type-Options': 'nosniff',
+      })
+      return new Response(fs.readFileSync(file), { status: 200, headers })
+    } catch {
+      return new Response('Not found', { status: 404 })
+    }
+  })
+  const store = createSecretStore(path.join(app.getPath('userData'), 'credentials.dpapi'), safeStorage, new Set(SECRET_KEYS))
+  const handleSync = (channel, handler) => ipcMain.on(channel, (event, ...args) => {
+    try {
+      assertTrustedSender(event)
+      event.returnValue = { ok: true, value: handler(...args) }
+    } catch (error) {
+      event.returnValue = { ok: false, error: error instanceof Error ? error.message : String(error) }
+    }
+  })
+  handleSync('desktop:secret-read', (key) => store.read(key))
+  handleSync('desktop:secret-write', (key, value) => store.write(key, value))
+  handleSync('desktop:secret-status', () => store.status())
+  ipcMain.handle('desktop:open-external', async (event, raw) => {
+    assertTrustedSender(event)
+    await shell.openExternal(httpUrl(raw).href)
+  })
+  ipcMain.handle('desktop:open-data-folder', async (event) => {
+    assertTrustedSender(event)
+    const error = await shell.openPath(app.getPath('userData'))
+    if (error) throw new Error(error)
+  })
+  ipcMain.on('desktop:theme', (event, theme) => {
+    try {
+      assertTrustedSender(event)
+      if (!['light', 'dark', 'system'].includes(theme)) return
+      nativeTheme.themeSource = theme
+      setOverlay()
+    } catch { /* Ignore untrusted messages. */ }
+  })
+  ipcMain.on('desktop:window', (event, action) => {
+    try {
+      assertTrustedSender(event)
+      if (!win || event.sender !== win.webContents) return
+      if (action === 'minimize') win.minimize()
+      else if (action === 'maximize') win.isMaximized() ? win.unmaximize() : win.maximize()
+      else if (action === 'close') win.close()
+    } catch { /* Ignore untrusted messages. */ }
+  })
+  stopNetwork = installNetworkBridge(ipcMain, session.defaultSession)
+  session.defaultSession.setPermissionCheckHandler((_contents, permission, requestingOrigin) => isTrustedPage(requestingOrigin) && ['media', 'clipboard-sanitized-write'].includes(permission))
+  session.defaultSession.setPermissionRequestHandler(async (contents, permission, callback, details) => {
+    if (!win || contents !== win.webContents || !isTrustedPage(details.requestingUrl || contents.getURL())) return callback(false)
+    if (permission === 'clipboard-sanitized-write') return callback(true)
+    if (permission !== 'media' || details.mediaTypes?.some((kind) => kind !== 'audio')) return callback(false)
+    const result = await dialog.showMessageBox(win, { type: 'question', title: '允许使用麦克风？', message: '语音输入需要使用麦克风。', detail: '只有你启动语音输入时才录音。若配置了在线语音识别，录音会发送给你选择的服务。', buttons: ['允许本次使用', '不允许'], defaultId: 1, cancelId: 1 })
+    callback(result.response === 0)
+  })
+  makeWindow()
+  nativeTheme.on('updated', setOverlay)
+  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) makeWindow() })
+}
+
+function setOverlay() {
+  if (!win || win.isDestroyed()) return
+  const dark = nativeTheme.shouldUseDarkColors
+  win.setTitleBarOverlay({ color: dark ? '#141414' : '#ffffff', symbolColor: dark ? '#eeeeef' : '#252528', height: 38 })
+  win.setBackgroundColor(dark ? '#141414' : '#ffffff')
+}
+function action(value) { if (win && !win.isDestroyed()) win.webContents.send('desktop:action', value) }
+function makeWindow() {
+  win = new BrowserWindow({
+    width: 1280, height: 860, minWidth: 900, minHeight: 620,
+    title: 'Elsewhere', icon: path.join(__dirname, 'elsewhere.ico'), show: false, backgroundColor: nativeTheme.shouldUseDarkColors ? '#141414' : '#ffffff',
+    titleBarStyle: 'hidden', titleBarOverlay: { color: '#141414', symbolColor: '#eeeeef', height: 38 },
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true, allowRunningInsecureContent: false, spellcheck: false },
+  })
+  setOverlay()
+  win.setMenuBarVisibility(false)
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    try { void shell.openExternal(httpUrl(url).href) } catch { /* No privileged external schemes. */ }
+    return { action: 'deny' }
+  })
+  win.webContents.on('will-navigate', (event, url) => {
+    event.preventDefault()
+    try { void shell.openExternal(httpUrl(url).href) } catch { /* App navigation stays local. */ }
+  })
+  win.webContents.on('will-attach-webview', (event) => event.preventDefault())
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && (input.control || input.meta) && input.code === 'KeyR') {
+      event.preventDefault()
+    }
+  })
+  win.once('ready-to-show', () => win.show())
+  win.on('closed', () => { win = undefined })
+  const template = [{ label: '应用', submenu: [
+    { label: '新建对话', click: () => action('new-chat') },
+    { label: '设置', click: () => action('settings') },
+    { label: '搜索聊天', click: () => action('search') },
+    { label: '同步', click: () => action('sync') },
+    { type: 'separator' }, { role: 'quit', label: '退出' },
+  ] }, { label: '编辑', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] }, { label: '显示', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }] }]
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+  void win.loadURL('app://elsewhere/index.html').catch((error) => {
+    if (!win || win.isDestroyed()) return
+    dialog.showErrorBox('Elsewhere 无法加载界面', error instanceof Error ? error.message : String(error))
+    win.close()
+  })
+}
+app.on('window-all-closed', () => app.quit())
+app.on('before-quit', () => stopNetwork?.())

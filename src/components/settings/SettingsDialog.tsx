@@ -1,0 +1,729 @@
+import clsx from 'clsx'
+import { android, saveAndroidHistory } from '../../app/android.js'
+import { useRef, useState, type ReactNode } from 'react'
+import {
+  IconChevronRightOutline14,
+  IconDarkOutline16,
+  IconDataOutline16,
+  IconDownloadOutline16,
+  IconFollowsystemOutline16,
+  IconLightOutline16,
+  IconPlayMediaOutline16,
+  IconSettingsOutline16,
+  IconUploadOutline14,
+} from '../base/icons.js'
+import {
+  BackupError,
+  clearHistory,
+  exportHistory,
+  formatExportFailure,
+  formatExportWarning,
+  formatImportResult,
+  importHistory,
+  type ImportMode,
+} from '../../services/chat/backup.js'
+import { useIsMobile } from '../../app/viewport.js'
+import { useChatStore } from '../../services/chat/store.js'
+import { regionCodes, getRegionName, provinces } from '../../services/location.js'
+import {
+  isChineseBrowser,
+  setLocale,
+  setLocation,
+  setThemePreference,
+  useSettings,
+  type ThemePreference,
+} from '../../services/settings.js'
+import { useTranslate, type TranslationKey, type TranslationMessage } from '../../i18n/index.js'
+import { localeOptions, type LocalePreference } from '../../i18n/locale.js'
+import { Button } from '../base/Button.js'
+import { Modal } from '../base/Modal.js'
+import { Select } from '../base/Select.js'
+import { showToast } from '../base/toastState.js'
+import { ApiKeyConfirm, ApiKeyField, useApiKeyEditor } from './ApiKeyField.js'
+import { ProfileIcon } from './ProfileAvatar.js'
+import { ProfileEditor } from './ProfileEditor.js'
+import { closeSettings, useSettingsDialog, type SettingsSection } from './settingsDialogState.js'
+import { BalanceCard } from '../../elsewhere/BalanceCard.js'
+import { MemorySettings } from '../../elsewhere/memory/MemorySettingsViews.js'
+import { CloudSyncSettings } from '../../elsewhere/sync/CloudSyncViews.js'
+import { useModelProviders } from '../../elsewhere/models/config.js'
+import { ModelServicesSettings } from '../../elsewhere/models/ModelSettingsViews.js'
+import { SystemPromptsSettings } from '../../elsewhere/prompts/PromptSettingsViews.js'
+import { SearchToolsSettings } from '../../elsewhere/search/SearchToolsSettings.js'
+import { useText } from '../../elsewhere/text.js'
+import { UsageToggleSetting } from '../../elsewhere/UsageToggleSetting.js'
+import { AttachmentSettings } from '../../elsewhere/attachments/AttachmentSettings.js'
+import { DesktopVoiceSettings } from '../../elsewhere/voice/VoiceSettingsViews.js'
+import styles from './Settings.module.css'
+
+const ModelsIcon16 = () => (
+  <svg
+    width={16}
+    height={16}
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.4"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <rect x="1.5" y="2" width="13" height="4.9" rx="1.6" />
+    <rect x="1.5" y="9.1" width="13" height="4.9" rx="1.6" />
+    <circle cx="4.2" cy="4.45" r="0.75" fill="currentColor" stroke="none" />
+    <circle cx="4.2" cy="11.55" r="0.75" fill="currentColor" stroke="none" />
+  </svg>
+)
+
+const PromptsIcon16 = () => (
+  <svg
+    width={16}
+    height={16}
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.4"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <rect x="2" y="1.5" width="12" height="13" rx="2" />
+    <path d="M4.6 5.3h6.8M4.6 8h6.8M4.6 10.7h4.2" />
+  </svg>
+)
+
+const ToolsIcon16 = () => (
+  <svg
+    width={16}
+    height={16}
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.4"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M1.75 4.8h2.65M8.4 4.8h5.85" />
+    <circle cx="6.4" cy="4.8" r="2" />
+    <path d="M1.75 11.2h5.85M11.6 11.2h2.65" />
+    <circle cx="9.6" cy="11.2" r="2" />
+  </svg>
+)
+
+const CloudSyncIcon16 = () => (
+  <svg
+    width={16}
+    height={16}
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.4"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M4.5 12.25h7.25a2.5 2.5 0 0 0 .45-4.96 3.75 3.75 0 0 0-7.25-.9 2.75 2.75 0 0 0-.45 5.86Z" />
+  </svg>
+)
+
+/**
+ * 设置弹窗：通用设置、模型服务、系统指令、工具、账号管理与数据管理。
+ * 桌面端为居中弹窗、左侧导航；移动端为底部弹层、导航横排在内容上方
+ */
+export const SettingsDialog = () => {
+  const open = useSettingsDialog((state) => state.open)
+  return open ? <SettingsContent /> : null
+}
+
+const sections: {
+  value: SettingsSection
+  label?: TranslationKey
+  zh?: string
+  en?: string
+  icon: ReactNode
+}[] = [
+  {
+    value: 'general',
+    label: 'settingDialogAsideGeneralOptionLabel',
+    icon: <IconSettingsOutline16 />,
+  },
+  { value: 'models', zh: '模型服务', en: 'Model services', icon: <ModelsIcon16 /> },
+  { value: 'prompts', zh: '系统指令', en: 'Instructions', icon: <PromptsIcon16 /> },
+  { value: 'tools', zh: '联网搜索与工具', en: 'Web Search & Tools', icon: <ToolsIcon16 /> },
+  { value: 'voice', zh: '语音', en: 'Voice', icon: <IconPlayMediaOutline16 /> },
+  { value: 'memory', zh: '聊天记忆', en: 'Chat memory', icon: <PromptsIcon16 /> },
+  { value: 'sync', zh: '云同步', en: 'Cloud sync', icon: <CloudSyncIcon16 /> },
+  { value: 'account', label: 'accountManagement', icon: <ProfileIcon /> },
+  { value: 'data', label: 'settingDialogAsideDataOptionLabel', icon: <IconDataOutline16 /> },
+]
+
+const SettingsContent = () => {
+  const t = useTranslate()
+  const tx = useText()
+  const isMobile = useIsMobile()
+  const providers = useModelProviders((state) => state.providers)
+  const activeModel = useModelProviders((state) => state.activeModel)
+  const activeProvider = providers.find((item) => item.id === activeModel.providerId)
+  const activeModelItem = activeProvider?.models.find((item) => item.id === activeModel.modelId)
+  const modelLabel = activeModelItem?.label || activeModel.modelId
+  const [voiceTab] = useState<'tts' | 'asr'>(() =>
+    useSettingsDialog.getState().section === 'voiceAsr' ? 'asr' : 'tts'
+  )
+  const requested = useSettingsDialog((state) => state.section)
+  const section = requested === 'advanced' ? 'models' : requested === 'voiceAsr' ? 'voice' : requested
+  const setSection = (value: SettingsSection) => useSettingsDialog.setState({ section: value })
+  // 切换分组不丢失正在输入的 API Key 与导入状态
+  const apiKeyEditor = useApiKeyEditor()
+  const historyImport = useHistoryImport()
+  const historyDelete = useHistoryDelete()
+  const replacingHistory = useChatStore((state) => state.importingHistory)
+  const historyBusy = historyImport.busy || historyDelete.busy || replacingHistory
+  return (
+    <>
+      <Modal
+        title={t('settings')}
+        closable
+        className={styles.dialog}
+        mainClassName={styles.dialogMain}
+        onClose={() => {
+          if (!historyDelete.busy) {
+            closeSettings()
+          }
+        }}
+      >
+        <div role="tablist" className={styles.navigation}>
+          {sections.map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              role="tab"
+              aria-selected={section === item.value}
+              className={clsx(styles.navItem, section === item.value && styles.navItemActive)}
+              onClick={() => setSection(item.value)}
+            >
+              {item.icon}
+              {item.label ? t(item.label) : tx(item.zh ?? '', item.en ?? '')}
+            </button>
+          ))}
+        </div>
+        <div role="tabpanel" className={styles.content}>
+          {section === 'general' ? (
+            <>
+              <ThemeSetting />
+              <LocaleSetting />
+              <LocationSetting />
+              <UsageToggleSetting />
+              <AttachmentSettings />
+            </>
+          ) : section === 'models' ? (
+            <ModelServicesSettings />
+          ) : section === 'prompts' ? (
+            <SystemPromptsSettings />
+          ) : section === 'tools' ? (
+            <SearchToolsSettings variant="web" />
+          ) : section === 'voice' ? (
+            <DesktopVoiceSettings initialTab={voiceTab} />
+          ) : section === 'memory' ? (
+            <MemorySettings />
+          ) : section === 'sync' ? (
+            <CloudSyncSettings />
+          ) : section === 'account' ? (
+            <ProfileEditor />
+          ) : (
+            <>
+              <ApiKeyField editor={apiKeyEditor} />
+              <BalanceCard variant="web" />
+              <SettingCell
+                label={tx('模型服务', 'Model services')}
+                description={modelLabel || undefined}
+                status={null}
+                action={
+                  <Button
+                    aria-label={tx('模型服务', 'Model services')}
+                    variant="outlined"
+                    size="m"
+                    onClick={() => setSection('models')}
+                  >
+                    <IconChevronRightOutline14 />
+                  </Button>
+                }
+              />
+              <ImportHistory historyImport={historyImport} disabled={historyBusy} />
+              <ExportHistory disabled={historyBusy} />
+              <SettingCell
+                label={t('deleteAllSessions')}
+                status={null}
+                action={
+                  <Button
+                    variant="dangerOutlined"
+                    size="m"
+                    className={styles.cellButton}
+                    disabled={historyBusy}
+                    onClick={historyDelete.open}
+                  >
+                    {t('delete')}
+                  </Button>
+                }
+              />
+              {isMobile ? <ApiKeyConfirm editor={apiKeyEditor} /> : null}
+            </>
+          )}
+        </div>
+      </Modal>
+      {historyImport.file ? <ImportConfirm historyImport={historyImport} /> : null}
+      {historyDelete.opened ? <DeleteAllConfirm historyDelete={historyDelete} /> : null}
+    </>
+  )
+}
+
+/** 删除确认保留在设置之上；失败可重试，成功只关闭确认弹窗。 */
+const DeleteAllConfirm = ({
+  historyDelete,
+}: {
+  historyDelete: ReturnType<typeof useHistoryDelete>
+}) => {
+  const t = useTranslate()
+  return (
+    <Modal
+      title={t('deleteAllSessionsModalTitle')}
+      className={styles.deleteConfirm}
+      onClose={historyDelete.cancel}
+      footer={
+        <div className={styles.deleteActions} aria-busy={historyDelete.busy}>
+          <Button
+            variant="outlined"
+            autoFocus
+            disabled={historyDelete.busy}
+            onClick={historyDelete.cancel}
+          >
+            {t('cancel')}
+          </Button>
+          <Button
+            variant="danger"
+            disabled={historyDelete.busy}
+            onClick={() => void historyDelete.confirm()}
+          >
+            {t(historyDelete.busy ? 'historyDeleting' : 'deleteAllSessions')}
+          </Button>
+        </div>
+      }
+    >
+      {t('deleteAllSessionsModalDescription')}
+    </Modal>
+  )
+}
+
+const useHistoryDelete = () => {
+  const [opened, setOpened] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const deleting = useRef(false)
+
+  const confirm = async () => {
+    if (deleting.current) {
+      return
+    }
+    deleting.current = true
+    setBusy(true)
+    try {
+      await clearHistory()
+      setOpened(false)
+      showToast({ key: 'historyDeleted' })
+    } catch {
+      showToast({ key: 'historyDeleteFailed', type: 'error' })
+    } finally {
+      deleting.current = false
+      setBusy(false)
+    }
+  }
+
+  return {
+    opened,
+    busy,
+    open: () => setOpened(true),
+    cancel: () => {
+      if (!deleting.current) {
+        setOpened(false)
+      }
+    },
+    confirm,
+  }
+}
+
+const LocationSetting = () => {
+  const t = useTranslate()
+  const locale = useSettings((state) => state.locale)
+  const location = useSettings((state) => state.location)
+  const province =
+    location?.region === 'CN'
+      ? provinces.find((item) => item.code === location.province)
+      : undefined
+
+  return (
+    <SettingCell
+      label={t('settingsLocation')}
+      status={null}
+      className={styles.locationCell}
+      action={
+        <div className={styles.locationSelectors}>
+          {isChineseBrowser() ? (
+            <>
+              <Select
+                ariaLabel={t('settingsLocationProvince')}
+                className={styles.provinceSelect}
+                value={province?.code ?? ''}
+                placeholder={t('settingsLocationProvince')}
+                options={provinces.map((item) => ({ value: item.code, label: item.name }))}
+                onChange={(value) => {
+                  if (value !== province?.code) {
+                    setLocation({ region: 'CN', province: value })
+                  }
+                }}
+              />
+              <Select
+                ariaLabel={t('settingsLocationCity')}
+                className={styles.citySelect}
+                value={province ? (location?.city ?? '') : ''}
+                disabled={!province?.cities.length}
+                placeholder={t('settingsLocationCity')}
+                options={
+                  province?.cities.map((item) => ({ value: item.code, label: item.name })) ?? []
+                }
+                onChange={(value) => {
+                  if (province) {
+                    setLocation({ region: 'CN', province: province.code, city: value })
+                  }
+                }}
+              />
+            </>
+          ) : (
+            <Select
+              ariaLabel={t('settingsLocationRegion')}
+              className={styles.regionSelect}
+              value={location?.region ?? ''}
+              placeholder={t('settingsLocationRegion')}
+              options={regionCodes
+                .map((code) => ({ value: code, label: getRegionName(code, locale) }))
+                .sort((a, b) => a.label.localeCompare(b.label, locale))}
+              onChange={(value) => setLocation({ region: value })}
+            />
+          )}
+        </div>
+      }
+    />
+  )
+}
+
+const LocaleSetting = () => {
+  const t = useTranslate()
+  const localePreference = useSettings((state) => state.localePreference)
+  return (
+    <SettingCell
+      label={t('settingsLocalePreference')}
+      status={null}
+      action={
+        <Select<LocalePreference>
+          ariaLabel={t('settingsLocalePreference')}
+          value={localePreference}
+          options={[
+            { value: 'system', label: t('settingsLocaleSystem') },
+            ...localeOptions.map(({ id, ...option }) => ({ value: id, ...option })),
+          ]}
+          onChange={setLocale}
+        />
+      }
+    />
+  )
+}
+
+/** 导入方式选择与确认弹窗，叠在设置弹窗上 */
+const ImportConfirm = ({
+  historyImport,
+}: {
+  historyImport: ReturnType<typeof useHistoryImport>
+}) => {
+  const t = useTranslate()
+  return (
+    <Modal
+      title={t('historyImportConfirmTitle')}
+      className={styles.importConfirm}
+      onClose={historyImport.cancel}
+      footer={
+        <>
+          <Button variant="outlined" size="m" onClick={historyImport.cancel}>
+            {t('cancel')}
+          </Button>
+          <Button
+            variant={historyImport.mode === 'replace' ? 'dangerOutlined' : 'primary'}
+            size="m"
+            autoFocus
+            onClick={() => void historyImport.confirm()}
+          >
+            {t(
+              historyImport.mode === 'merge'
+                ? 'historyImportMergeConfirm'
+                : 'historyImportReplaceConfirm'
+            )}
+          </Button>
+        </>
+      }
+    >
+      <div
+        className={styles.importModeList}
+        role="radiogroup"
+        aria-label={t('historyImportConfirmTitle')}
+      >
+        {(['merge', 'replace'] as const).map((option) => {
+          const selected = historyImport.mode === option
+          return (
+            <button
+              key={option}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              className={clsx(styles.importModeOption, selected && styles.importModeOptionSelected)}
+              onClick={() => historyImport.setMode(option)}
+            >
+              <span className={styles.importModeRadio} aria-hidden="true" />
+              <span className={styles.importModeText}>
+                <span className={styles.importModeTitle}>
+                  {t(option === 'merge' ? 'historyImportModeMerge' : 'historyImportModeReplace')}
+                </span>
+                <span className={styles.importModeDesc}>
+                  {t(
+                    option === 'merge'
+                      ? 'historyImportModeMergeDescription'
+                      : 'historyImportModeReplaceDescription'
+                  )}
+                </span>
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </Modal>
+  )
+}
+
+const themeOptions: { value: ThemePreference; label: TranslationKey; icon: ReactNode }[] = [
+  {
+    value: 'light',
+    label: 'avatarMenuSettingsDialogThemeSelectLightOption',
+    icon: <IconLightOutline16 />,
+  },
+  {
+    value: 'dark',
+    label: 'avatarMenuSettingsDialogThemeSelectDarkOption',
+    icon: <IconDarkOutline16 />,
+  },
+  {
+    value: 'system',
+    label: 'avatarMenuSettingsDialogThemeSelectSystemOption',
+    icon: <IconFollowsystemOutline16 />,
+  },
+]
+
+/**
+ * 主题项：标题下方浅色 / 深色 / 跟随系统三个选块。
+ * 与下方语言选项连续排列。
+ */
+const ThemeSetting = () => {
+  const t = useTranslate()
+  const themePreference = useSettings((state) => state.themePreference)
+  const label = t('avatarMenuSettingsDialogThemeItemLabel')
+  return (
+    <div className={styles.theme}>
+      {label}
+      <div role="radiogroup" aria-label={label} className={styles.themeOptions}>
+        {themeOptions.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={themePreference === option.value}
+            className={clsx(
+              styles.themeOption,
+              themePreference === option.value && styles.themeOptionSelected
+            )}
+            onClick={() => setThemePreference(option.value)}
+          >
+            {option.icon}
+            {t(option.label)}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+type Status = (TranslationMessage & { error?: boolean }) | null
+
+const SettingCell = ({
+  label,
+  description,
+  status,
+  action,
+  className,
+}: {
+  label: string
+  description?: string
+  status: Status
+  action: ReactNode
+  className?: string
+}) => {
+  const t = useTranslate()
+  return (
+    <div className={clsx(styles.cell, styles.row, className)}>
+      <div className={styles.text}>
+        <div className={styles.label}>{label}</div>
+        {status || description ? (
+          <div className={clsx(styles.description, status?.error && styles.error)}>
+            {status ? t(status.key, status.params) : description}
+          </div>
+        ) : null}
+      </div>
+      {action}
+    </div>
+  )
+}
+
+/** 选文件后弹窗选择合并（默认）或覆盖；确认后才校验文件并执行导入。 */
+const useHistoryImport = () => {
+  const [file, setFile] = useState<File | null>(null)
+  const [mode, setMode] = useState<ImportMode>('merge')
+  const [busy, setBusy] = useState(false)
+  const [status, setStatus] = useState<Status>(null)
+  const importing = useRef(false)
+
+  const select = (next: File) => {
+    setMode('merge')
+    setFile(next)
+  }
+
+  const confirm = async () => {
+    if (!file || importing.current) {
+      return
+    }
+    importing.current = true
+    const chosenMode = mode
+    setFile(null)
+    setBusy(true)
+    setStatus({ key: 'historyImporting' })
+    try {
+      const result = await importHistory(file, setStatus, chosenMode)
+      setStatus(formatImportResult(result))
+    } catch (error) {
+      setStatus({
+        key: error instanceof BackupError ? error.key : 'historyImportFailed',
+        error: true,
+      })
+    } finally {
+      importing.current = false
+      setBusy(false)
+    }
+  }
+
+  return { file, mode, setMode, busy, status, select, cancel: () => setFile(null), confirm }
+}
+
+/** 导入历史对话：默认合并到现有记录，也可选择覆盖全部。 */
+const ImportHistory = ({
+  historyImport,
+  disabled,
+}: {
+  historyImport: ReturnType<typeof useHistoryImport>
+  disabled: boolean
+}) => {
+  const t = useTranslate()
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  return (
+    <SettingCell
+      label={t('historyImport')}
+      description={t('historyImportDescription')}
+      status={historyImport.status}
+      action={
+        <>
+          <Button
+            variant="outlined"
+            size="m"
+            className={clsx(styles.cellButton, styles.uploadButton)}
+            disabled={disabled}
+            onClick={() => inputRef.current?.click()}
+          >
+            <IconUploadOutline14 />
+            {t('upload')}
+          </Button>
+          <input
+            ref={inputRef}
+            type="file"
+            accept=".zip,application/zip,application/x-zip-compressed"
+            hidden
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              if (file) {
+                historyImport.select(file)
+              }
+            }}
+          />
+        </>
+      }
+    />
+  )
+}
+
+/** 将全部会话及图片导出为 ZIP 文件并下载 */
+const ExportHistory = ({ disabled }: { disabled: boolean }) => {
+  const t = useTranslate()
+  const empty = useChatStore((state) => state.sessions.length === 0)
+  const [busy, setBusy] = useState(false)
+  const [status, setStatus] = useState<Status>(null)
+
+  const onExport = async () => {
+    setBusy(true)
+    setStatus(null)
+    try {
+      const exported = await exportHistory()
+      const { name, blob } = exported
+      const warning = formatExportWarning(exported)
+      if (warning) {
+        showToast(warning)
+      }
+      if (android) {
+        await saveAndroidHistory(name, blob)
+        return
+      }
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = name
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+    } catch (error) {
+      setStatus({ ...formatExportFailure(error), error: true })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <SettingCell
+      label={t('exportAllLabel')}
+      description={t('historyExportDescription')}
+      status={status}
+      action={
+        <Button
+          variant="outlined"
+          size="m"
+          className={styles.cellButton}
+          disabled={disabled || busy || empty}
+          onClick={() => void onExport()}
+        >
+          <IconDownloadOutline16 />
+          {t('exportAllDownload')}
+        </Button>
+      }
+    />
+  )
+}

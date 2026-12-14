@@ -1,0 +1,174 @@
+.header {
+  display: grid;
+  grid-template-columns: minmax(44px, 1fr) minmax(0, auto) minmax(44px, 1fr);
+  align-items: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  height: 60px;
+  padding: 12px 10px 4px;
+}
+
+.menu {
+  justify-self: start;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  margin: 0 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: var(--dsw-font-s-strong-14);
+  color: var(--dsw-alias-label-primary);
+}
+
+[data-android] .title {
+  flex: 0 1 auto;
+  margin: 0 12px 0 9.2111px;
+  position: relative;
+  top: 0.8444px;
+  font: 500 15px/17.422px var(--dsw-font-family);
+}
+
+[data-android] .titleText {
+  position: relative;
+  top: 0.235px;
+}
+
+[data-android] .header {
+  grid-template-columns: minmax(93px, 1fr) minmax(0, auto) minmax(93px, 1fr);
+  min-height: 52px;
+  height: auto;
+  padding: 2px 4px 4px 3.2889px;
+}
+
+.balanceSpacer {
+  justify-self: end;
+  flex-shrink: 0;
+  width: var(--ds-control-height-xl, 44px);
+}
+
+/* 网格第三列：右侧操作按钮组，靠右对齐并保持与左列等宽视觉平衡 */
+.rightActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0;
+  min-width: 0;
+}
+
+[data-android] .menu svg {
+  width: 24px;
+  height: 24px;
+  transform: translateY(0.5px);
+}
+
+[data-android] .sound {
+  margin-left: 0;
+  margin-right: 4.5px;
+
+  svg {
+    width: 20px;
+    height: 20px;
+    transform: translate(-0.9px, 0.9px);
+  }
+
+  svg[data-sound-state='active'] {
+    transform: translate(-1.26px, 0.54px) scale(1.08, 1.13);
+  }
+}
+
+[data-android] .sound[data-read-state='loading'] {
+  color: #d4d4d4;
+}
+
+[data-android] .sound[data-read-state='playing'] {
+  color: #426efe;
+}
+
+[data-android] .newChat svg {
+  width: 22px;
+  height: 22px;
+}
+
+[data-android][dir='rtl'] .header {
+  padding-right: 3.2889px;
+  padding-left: 0;
+}
+
+[data-android][dir='rtl'] .menu svg {
+  transform: translateY(0.5px) scaleX(-1);
+}
+
+[data-android][dir='rtl'] .title {
+  margin-right: 9.2111px;
+  margin-left: 12px;
+}
+
+[data-android][dir='rtl'] .sound {
+  margin-right: auto;
+  margin-left: 4.5px;
+}
+
+.selectAll {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  height: 100%;
+  margin-left: 18.7px;
+  padding: 0 12px 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
+
+.selectAllCircle {
+  position: relative;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid #c5c7cc;
+  border-radius: 50%;
+}
+
+[data-ds-dark-theme] .selectAllCircle {
+  border-color: #5e6063;
+}
+
+.selectAll[aria-checked='true'] .selectAllCircle {
+  border-color: #426efe;
+  background-color: #426efe;
+}
+
+[data-ds-dark-theme] .selectAll[aria-checked='true'] .selectAllCircle {
+  border-color: #507bf2;
+  background-color: #507bf2;
+}
+
+.selectAll[aria-checked='true'] .selectAllCircle::after {
+  content: '';
+  position: absolute;
+  top: 4.5px;
+  left: 4.5px;
+  width: 8px;
+  height: 4.5px;
+  border-bottom: 2px solid #fff;
+  border-left: 2px solid #fff;
+  transform: rotate(-45deg);
+}
+
+[data-no-flex-gap] .selectAll > * + * {
+  margin-left: 12px;
+}

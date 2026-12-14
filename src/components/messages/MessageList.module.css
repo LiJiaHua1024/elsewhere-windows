@@ -1,0 +1,215 @@
+.container {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  scrollbar-gutter: stable both-edges;
+  scrollbar-color: var(--scroll-color) transparent;
+}
+
+.scrollArea {
+  display: contents;
+}
+
+.scroll {
+  display: contents;
+}
+
+@media not all and (min-width: 768px) {
+  .container {
+    overflow: hidden;
+    scrollbar-gutter: auto;
+  }
+
+  .scrollArea {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .scroll {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-color: var(--scroll-color) transparent;
+  }
+}
+
+[data-android] .container {
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+
+[data-android] .scrollArea {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+[data-android] .scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-color: var(--scroll-color) transparent;
+  touch-action: pan-y;
+}
+
+.mobileJumpSlot {
+  position: absolute;
+  right: 22px;
+  bottom: 14px;
+  z-index: 5;
+  pointer-events: none;
+}
+
+[data-android] .mobileJumpSlot {
+  left: 50%;
+  right: auto;
+  display: flex;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 808px;
+  padding-right: 22px;
+  transform: translateX(-50%);
+}
+
+.desktopFooter {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  flex-shrink: 0;
+  width: 100%;
+  margin-top: auto;
+  pointer-events: none;
+}
+
+.desktopFooter > :not(.desktopJumpSlot) {
+  pointer-events: auto;
+}
+
+.desktopJumpSlot {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  width: 100%;
+  max-width: 768px;
+  height: 0;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.desktopJumpSlot > * {
+  position: absolute;
+  right: 22px;
+  bottom: 14px;
+}
+
+.column {
+  width: calc(var(--message-list-max-width) - 2 * var(--message-list-padding-horizontal));
+  max-width: calc(100% - 40px);
+  margin: 0 auto;
+  padding-bottom: 24px;
+}
+
+/* 与官方 Android 端一致：正文最大内容宽度 768dp（含左右各 20px 内边距共 808px） */
+[data-android] .column {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 808px;
+  padding: 0 20px 24px;
+}
+
+[data-android] .column > * {
+  transition: opacity 150ms ease;
+}
+
+[data-android] .column[data-editing-session='true'] > * {
+  pointer-events: none;
+}
+
+[data-android] .column[data-editing-session='true'] > :not([data-editing-target='true']) {
+  opacity: 0.1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-android] .column > * {
+    transition: none;
+  }
+}
+
+.shareRow {
+  display: flex;
+  align-items: stretch;
+  user-select: none;
+
+  &[data-shareable='true'] {
+    cursor: pointer;
+  }
+}
+
+.shareRail {
+  flex: 0 0 42px;
+  padding-top: 14px;
+}
+
+.shareRow:first-child .shareRail {
+  padding-top: 22px;
+}
+
+.shareCheck {
+  position: -webkit-sticky;
+  position: sticky;
+  top: 14px;
+  display: block;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  margin-left: 2px;
+  border: 1.5px solid #c5c7cc;
+  border-radius: 50%;
+}
+
+[data-ds-dark-theme] .shareCheck {
+  border-color: #5e6063;
+}
+
+.shareCheck[data-checked='true'] {
+  border-color: #426efe;
+  background-color: #426efe;
+}
+
+[data-ds-dark-theme] .shareCheck[data-checked='true'] {
+  border-color: #507bf2;
+  background-color: #507bf2;
+}
+
+.shareCheck[data-checked='true']::after {
+  content: '';
+  position: absolute;
+  top: 4.5px;
+  left: 4.5px;
+  width: 8px;
+  height: 4.5px;
+  border-bottom: 2px solid #fff;
+  border-left: 2px solid #fff;
+  transform: rotate(-45deg);
+}
+
+.shareContent {
+  flex: 1;
+  min-width: 0;
+  pointer-events: none;
+}

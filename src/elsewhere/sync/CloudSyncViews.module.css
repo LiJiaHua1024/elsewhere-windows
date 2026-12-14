@@ -1,0 +1,612 @@
+.container {
+  --sync-surface: var(--settings-card, var(--dsw-alias-bg-layer-2));
+  --sync-bg: var(--settings-bg, var(--dsw-alias-surface-subtle));
+  --sync-muted: var(--settings-muted, var(--dsw-alias-label-tertiary));
+  --sync-line: var(--settings-line, var(--dsw-alias-border-l2));
+  --sync-text: var(--dsw-alias-label-primary);
+  --sync-text-2: var(--dsw-alias-label-secondary);
+  --sync-brand-text: var(--dsw-alias-brand-text);
+  --sync-error: var(--dsw-alias-state-error-primary);
+
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: var(--sync-text);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.androidContainer {
+  gap: 14px;
+}
+
+.card {
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 14px;
+  background: var(--sync-surface);
+  overflow: hidden;
+}
+
+.cardPadded {
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 14px;
+  background: var(--sync-surface);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.androidContainer .card,
+.androidContainer .cardPadded {
+  border: 0;
+  border-radius: 16px;
+}
+
+.sectionTitle {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--sync-muted);
+  padding: 0 4px;
+  margin-bottom: -6px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--sync-text);
+  font: inherit;
+  text-align: left;
+  box-sizing: border-box;
+
+  & + & {
+    border-top: 1px solid var(--sync-line);
+  }
+}
+
+button.row {
+  cursor: pointer;
+
+  &:hover {
+    background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.03));
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.rowText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.rowLabel {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--sync-text);
+}
+
+.rowSub {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--sync-muted);
+}
+
+.rowRight {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-size: 13px;
+  color: var(--sync-muted);
+}
+
+.valueAmber {
+  color: var(--dsw-alias-state-warn-text);
+  font-weight: 500;
+}
+
+.chevron {
+  display: inline-flex;
+  color: var(--sync-muted);
+}
+
+.syncPanel {
+  border-top: 1px solid var(--sync-line);
+  padding: 12px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cardActionButton {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 16px;
+  border: 0;
+  border-top: 1px solid var(--sync-line);
+  background: transparent;
+  color: var(--sync-brand-text);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 500;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+
+  &:active {
+    background: var(--settings-button, var(--dsw-alias-interactive-bg-active));
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+}
+
+.androidContainer .cardActionButton {
+  min-height: 48px;
+  font-size: 15.5px;
+
+  &:hover {
+    background: transparent;
+  }
+
+  &:active {
+    background: var(--settings-button);
+  }
+}
+
+.statusRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+}
+
+.statusLeft {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--sync-text-2);
+}
+
+.statusDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--sync-muted);
+}
+
+.statusDotOk {
+  background: var(--dsw-alias-state-success-dot);
+}
+
+.statusDotBusy {
+  background: var(--dsw-alias-label-secondary);
+}
+
+.statusDotWarn {
+  background: var(--dsw-alias-state-warn-text);
+}
+
+.statusDotErr {
+  background: var(--sync-error);
+}
+
+.statusCount {
+  flex-shrink: 0;
+  color: var(--sync-muted);
+  font-size: 12px;
+}
+
+.errorNote {
+  font-size: 12px;
+  color: var(--sync-error);
+  word-break: break-word;
+}
+
+.noticeCard {
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 14px;
+  background: var(--dsw-alias-surface-subtle);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.androidContainer .noticeCard {
+  border: 0;
+  border-radius: 16px;
+  background: var(--sync-surface);
+}
+
+.noticeHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.noticeTitle {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--sync-text);
+}
+
+.noticeDismiss {
+  border: 0;
+  background: transparent;
+  color: var(--sync-brand-text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+.noticeBody {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--sync-text-2);
+}
+
+.primaryButton {
+  width: 100%;
+  height: 40px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--dsw-alias-action-solid-bg);
+  color: var(--dsw-alias-action-solid-fg);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+}
+
+.secondaryButton {
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  background: var(--sync-surface);
+  color: var(--sync-text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+}
+
+.androidContainer .secondaryButton {
+  border: 0;
+  background: var(--sync-surface);
+}
+
+.confirmDialog .secondaryButton,
+.androidContainer .confirmDialog .secondaryButton {
+  border: 0;
+  background: var(--dsw-alias-surface-subtle);
+}
+
+.dangerCardButton {
+  width: 100%;
+  height: 46px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 14px;
+  background: var(--sync-surface);
+  color: var(--sync-error);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+}
+
+.androidContainer .dangerCardButton {
+  border: 0;
+  border-radius: 16px;
+  min-height: 50px;
+  height: auto;
+
+  &:active {
+    background: var(--settings-button);
+  }
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--sync-surface);
+}
+
+.androidContainer .segmented {
+  border: 0;
+  border-radius: 16px;
+}
+
+.segmentButton {
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sync-text-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.segmentButtonActive {
+  background: var(--dsw-alias-surface-subtle);
+  border-color: transparent;
+  color: var(--sync-text);
+  font-weight: 600;
+}
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pill {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: var(--settings-bg, var(--dsw-alias-surface-subtle));
+  color: var(--sync-text-2);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.pillActive {
+  background: var(--dsw-alias-action-solid-bg);
+  border-color: transparent;
+  color: var(--dsw-alias-action-solid-fg);
+  font-weight: 500;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--sync-text-2);
+}
+
+.fieldRow {
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr;
+  gap: 10px;
+}
+
+.input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-surface-subtle);
+  color: var(--sync-text);
+  font: inherit;
+  font-size: 13.5px;
+  box-sizing: border-box;
+
+  &:focus {
+    outline: none;
+    border-color: var(--sync-text);
+  }
+}
+
+.androidContainer .input {
+  height: 42px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--dsw-alias-surface-subtle);
+
+  &:focus {
+    border-color: var(--sync-text);
+  }
+}
+
+.inputInvalid {
+  border-color: var(--sync-error);
+}
+
+.switchRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 2px;
+  font-size: 13.5px;
+  color: var(--sync-text);
+}
+
+.amberBox {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--dsw-alias-state-warn-bg);
+  color: var(--dsw-alias-state-warn-text);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.greenStatusCard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--sync-surface);
+  color: var(--dsw-alias-state-success-text);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.androidContainer .greenStatusCard {
+  border: 0;
+  border-radius: 16px;
+}
+
+.dualButtons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.strengthBars {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.strengthBar {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--sync-line);
+}
+
+.strengthWeak {
+  background: var(--sync-error);
+}
+
+.strengthMedium {
+  background: var(--dsw-alias-state-warn-text);
+}
+
+.strengthStrong {
+  background: var(--dsw-alias-state-success-dot);
+}
+
+.feedbackOk {
+  font-size: 12.5px;
+  color: var(--dsw-alias-state-success-text);
+}
+
+.feedbackError {
+  font-size: 12.5px;
+  color: var(--sync-error);
+}
+
+.topBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.backButton {
+  border: 0;
+  background: transparent;
+  color: var(--sync-brand-text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  padding: 4px 6px 4px 0;
+  cursor: pointer;
+}
+
+.topBarTitle {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--sync-text);
+}
+
+.cardHeading {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--sync-text);
+}
+
+.cardIntro {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--sync-muted);
+}
+
+.modalOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.confirmDialog {
+  width: 100%;
+  max-width: 360px;
+  border-radius: 16px;
+  background: var(--sync-surface);
+  border: 1px solid var(--sync-line);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--sync-text);
+}
+
+.confirmActions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.restoreModal {
+  width: min(460px, 92vw);
+}

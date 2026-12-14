@@ -1,0 +1,82 @@
+.group {
+  display: flex;
+  flex-direction: column;
+}
+
+.card {
+  padding: 12px 0;
+  box-shadow: inset 0 1px 0 0 var(--dsw-alias-border-l2-darkmode-thin);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+}
+
+.label {
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.description {
+  margin-top: 3px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.segmented {
+  display: flex;
+  flex: 0 0 auto;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-skeleton);
+}
+
+.segment {
+  min-width: 54px;
+  padding: 4px 9px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.segmentActive {
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  box-shadow: var(--dsw-shadow-lv1);
+}
+
+@media not all and (min-width: 560px) {
+  .segmented {
+    flex: 1 1 auto;
+  }
+
+  .segment {
+    flex: 1;
+    padding-right: 5px;
+    padding-left: 5px;
+  }
+}
+
+@media not all and (min-width: 560px) {
+  .card:last-child .row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .card:last-child .segmented {
+    width: 100%;
+    margin-top: 12px;
+  }
+}

@@ -1,0 +1,511 @@
+import { memo, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import { desktop } from '../desktop/bridge.js'
+import { getSecretError, subscribeSecretErrors } from '../desktop/secretStorage.js'
+import { android } from './android.js'
+import { useAndroidBackInterception } from './useAndroidBackInterception.js'
+import { useTranslate } from '../i18n/index.js'
+import { getLocaleDirection } from '../i18n/locale.js'
+import { useSettings } from '../services/settings.js'
+import {
+  isAndroidWide,
+  useIsAndroidWide,
+  useIsMobile,
+  useMobileViewport,
+  usePreventPageScroll,
+} from './viewport.js'
+import {
+  bindChatPersistence,
+  initChat,
+  retrySaveSessions,
+  selectSession,
+  stopReply,
+  newChat,
+  useChatStore,
+} from '../services/chat/store.js'
+import { SearchPanel } from '../components/search/SearchPanel.js'
+import { closeSearchPanel, useSearchPanel } from '../components/search/searchPanelState.js'
+import { useChatShare } from '../components/messages/chatShareState.js'
+import { SessionView } from '../components/session/SessionView.js'
+import { MobileHeader } from '../components/session/MobileHeader.js'
+import { Welcome } from '../components/session/Welcome.js'
+import {
+  closeSettings,
+  ensureApiKey,
+  openSettings,
+  useSettingsDialog,
+} from '../components/settings/settingsDialogState.js'
+import { SettingsDialog } from '../components/settings/SettingsDialog.js'
+import { AndroidSettings } from '../components/settings/AndroidSettings.js'
+import { ApiKeyScreen } from '../components/settings/ApiKeyScreen.js'
+import { Toast } from '../components/base/Toast.js'
+import { showToast } from '../components/base/toastState.js'
+import { onUploadNotice } from '../services/attachments.js'
+import { Button } from '../components/base/Button.js'
+import { stopReadAloud } from '../services/speech/readAloud.js'
+import { setInert } from '../utils/inert.js'
+import { CollapsedSider } from '../components/sider/CollapsedSider.js'
+import {
+  closeDesktopSearch,
+  closeDrawerSearch,
+  closeMobileSider,
+  openDesktopSearch,
+  openMobileSider,
+  useMobileSider,
+} from '../components/sider/mobileSiderState.js'
+import { MobileSider, Sider } from '../components/sider/Sider.js'
+import { useAndroidDrawerGesture } from '../components/sider/useAndroidDrawerGesture.js'
+import { SessionStatusSheet } from '../elsewhere/SessionStatusSheet.js'
+import { bindBackgroundKeepAlive, clearSessionNotification } from '../elsewhere/keepAlive.js'
+import { ModelSessionDrawer } from '../elsewhere/models/ModelSessionDrawer.js'
+import { ToolDetailSheet } from '../elsewhere/tools/ToolDetailSheet.js'
+import { ToolsDrawer } from '../elsewhere/tools/ToolsDrawer.js'
+import { closeToolDetail } from '../elsewhere/tools/toolDetailState.js'
+import { useCloudSyncStore } from '../elsewhere/sync/config.js'
+import { initCloudSync, notifyAppChatReady } from '../elsewhere/sync/scheduler.js'
+import { useText } from '../elsewhere/text.js'
+import styles from './App.module.css'
+
+const SIDE_DRAWER_WIDTH = 326
+const SIDE_DRAWER_MS = 220
+const SIDE_DRAWER_EASING = 'cubic-bezier(0.2, 0, 0, 1)'
+
+const readTranslateX = (element: HTMLElement) => {
+  const value = getComputedStyle(element).transform
+  if (!value || value === 'none') {
+    return 0
+  }
+  const match = value.match(/^matrix\(([^)]+)\)$/)
+  if (match) {
+    return Number(match[1].split(',')[4]) || 0
+  }
+  const match3d = value.match(/^matrix3d\(([^)]+)\)$/)
+  if (match3d) {
+    return Number(match3d[1].split(',')[12]) || 0
+  }
+  return 0
+}
+
+const ChatContent = memo(function ChatContent({
+  isMobile,
+  siderCollapsed,
+}: {
+  isMobile: boolean
+  siderCollapsed: boolean
+}) {
+  const t = useTranslate()
+  const ready = useChatStore((state) => state.ready)
+  const initError = useChatStore((state) => state.initError)
+  const migrationProgress = useChatStore((state) => state.migrationProgress)
+  const activeId = useChatStore((state) => state.activeId)
+  const session = useChatStore((state) =>
+    state.activeId !== null && Object.hasOwn(state.sessionCache, state.activeId)
+      ? state.sessionCache[state.activeId]
+      : undefined
+  )
+  const sessionLoadError = useChatStore((state) =>
+    state.activeId === null ? false : state.sessionLoadErrors[state.activeId] === true
+  )
+  const streaming = useChatStore((state) =>
+    state.activeId === null ? false : Object.hasOwn(state.streaming, state.activeId)
+  )
+
+  if (!ready || (activeId !== null && !session)) {
+    const loadFailed = !ready ? initError : sessionLoadError
+    const loadingText = loadFailed
+      ? t(!ready ? 'sessionListLoadFailed' : 'sessionLoadFailed')
+      : !ready && migrationProgress
+        ? migrationProgress.stage === 'reading'
+          ? t('storageMigrationReading')
+          : migrationProgress.stage === 'sessions'
+            ? t('storageMigrationSessions', {
+                done: migrationProgress.done,
+                total: migrationProgress.total,
+              })
+            : migrationProgress.stage === 'files'
+              ? t('storageMigrationFiles', {
+                  done: migrationProgress.done,
+                  total: migrationProgress.total,
+                })
+              : t('storageMigrationFinalizing')
+        : t('sessionLoading')
+    return (
+      <div className={styles.loadingView}>
+        {isMobile ? <MobileHeader /> : null}
+        <div className={styles.loadingState} role="status" aria-live="polite">
+          <span>{loadingText}</span>
+          {loadFailed ? (
+            <Button
+              variant="outlined"
+              size="m"
+              onClick={() => {
+                if (!ready) {
+                  void initChat()
+                } else if (activeId !== null) {
+                  selectSession(activeId)
+                }
+              }}
+            >
+              {t('retry')}
+            </Button>
+          ) : null}
+        </div>
+      </div>
+    )
+  }
+  return session ? (
+    <SessionView session={session} streaming={streaming} siderCollapsed={siderCollapsed} />
+  ) : (
+    <Welcome />
+  )
+})
+
+export const App = () => {
+  const t = useTranslate()
+  const tx = useText()
+  const isMobile = useIsMobile()
+  const androidWide = useIsAndroidWide()
+  const configured = useSettings((state) => Boolean(state.apiKey || state.chatConfig.endpoint))
+  const configuredAtLaunch = useRef(configured)
+  const needsApiKey = Boolean(android && !configured)
+  const drawerOpen = useMobileSider((state) => state.open)
+  const searchOpen = useMobileSider((state) => state.searchOpen)
+  const modalDrawerOpen = drawerOpen && !androidWide
+  const mainRef = useRef<HTMLElement>(null)
+  const prevAndroidWideRef = useRef(androidWide)
+  const prevWideForAnimRef = useRef(androidWide)
+  const prevDrawerOpenRef = useRef(drawerOpen)
+  const sideAnimationsRef = useRef(new Map<HTMLElement, Animation>())
+  const locale = useSettings((state) => state.locale)
+  const direction = getLocaleDirection(locale)
+  const fontSize = useSettings((state) => state.fontSize)
+  // 移动端侧边栏以独立抽屉管理开合状态
+  const siderCollapsed = useSettings((state) => state.siderCollapsed) && !isMobile
+  const saveErrors = useChatStore((state) => state.sessionSaveErrors)
+  const saveError = Object.values(saveErrors).some(Boolean)
+  const secretError = useSyncExternalStore(subscribeSecretErrors, getSecretError, getSecretError)
+  const importingHistory = useChatStore((state) => state.importingHistory)
+  const frameRef = useMobileViewport(isMobile && !android && !needsApiKey)
+  const drawerGesture = useAndroidDrawerGesture(
+    frameRef,
+    Boolean(android && !androidWide && !needsApiKey),
+    direction
+  )
+  const activeId = useChatStore((state) => state.activeId)
+
+  useAndroidBackInterception(modalDrawerOpen || (drawerOpen && searchOpen))
+  usePreventPageScroll(isMobile && !android)
+
+  useLayoutEffect(() => {
+    document.documentElement.lang = locale
+    document.documentElement.dir = direction
+  }, [locale, direction])
+
+  useEffect(() => {
+    if (android) {
+      const size = fontSize === null ? android.systemFontScale() : 1 + (fontSize - 2) * 0.1
+      document.documentElement.style.setProperty('--android-chat-font-scale', String(size))
+    }
+  }, [fontSize])
+
+  useEffect(() => {
+    setInert(mainRef.current, Boolean(android && modalDrawerOpen))
+  }, [modalDrawerOpen])
+
+  // Android 平板端可能上报 hover: hover，仅在真实鼠标移动时启用悬停样式，触控/手写笔点击不残留高亮。
+  useEffect(() => {
+    if (!android) {
+      return
+    }
+    const root = document.documentElement
+    const onPointerMove = (event: PointerEvent) => {
+      if (event.pointerType === 'mouse') {
+        root.setAttribute('data-android-hover', '')
+      }
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.pointerType !== 'mouse') {
+        root.removeAttribute('data-android-hover')
+      }
+    }
+    const onTouchStart = () => {
+      root.removeAttribute('data-android-hover')
+    }
+    window.addEventListener('pointermove', onPointerMove, { passive: true, capture: true })
+    window.addEventListener('pointerdown', onPointerDown, { passive: true, capture: true })
+    window.addEventListener('touchstart', onTouchStart, { passive: true, capture: true })
+    return () => {
+      root.removeAttribute('data-android-hover')
+      window.removeEventListener('pointermove', onPointerMove, true)
+      window.removeEventListener('pointerdown', onPointerDown, true)
+      window.removeEventListener('touchstart', onTouchStart, true)
+    }
+  }, [])
+
+  // 宽屏侧栏开合使用纯 GPU FLIP 平移动画，避免 transition padding/margin 逐帧重排与连点卡顿。
+  useLayoutEffect(() => {
+    const prevWide = prevWideForAnimRef.current
+    const prevOpen = prevDrawerOpenRef.current
+    prevWideForAnimRef.current = androidWide
+    prevDrawerOpenRef.current = drawerOpen
+    const animations = sideAnimationsRef.current
+    if (!android || !androidWide) {
+      animations.forEach((animation) => animation.cancel())
+      animations.clear()
+      return
+    }
+    if (!prevWide || prevOpen === drawerOpen) {
+      return
+    }
+    const main = mainRef.current
+    if (!main || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return
+    }
+    const targets = Array.from(main.querySelectorAll<HTMLElement>('[data-side-shift]'))
+    const starts = targets.map((element) => {
+      const currentX = animations.has(element) ? readTranslateX(element) : 0
+      const shift = element.dataset.sideShift === 'edge' ? SIDE_DRAWER_WIDTH : SIDE_DRAWER_WIDTH / 2
+      return currentX + (drawerOpen ? -shift : shift) * (direction === 'rtl' ? -1 : 1)
+    })
+    targets.forEach((element, index) => {
+      animations.get(element)?.cancel()
+      if (typeof element.animate !== 'function') {
+        return
+      }
+      const animation = element.animate(
+        [{ transform: `translateX(${starts[index]}px)` }, { transform: 'translateX(0)' }],
+        { duration: SIDE_DRAWER_MS, easing: SIDE_DRAWER_EASING }
+      )
+      animations.set(element, animation)
+      const clear = () => {
+        if (animations.get(element) === animation) {
+          animations.delete(element)
+        }
+      }
+      animation.onfinish = clear
+      animation.oncancel = clear
+    })
+  }, [androidWide, drawerOpen, direction])
+
+  useEffect(() => {
+    const animations = sideAnimationsRef.current
+    return () => {
+      animations.forEach((animation) => animation.cancel())
+      animations.clear()
+    }
+  }, [])
+
+  // 文件数、存储空间达到上限时，附件上只显示「上传失败」，原因用 toast 说明
+  useEffect(() => onUploadNotice(showToast), [])
+
+  const storageAlert = useChatStore((state) => state.storageAlert)
+  useEffect(() => {
+    if (storageAlert === null) {
+      return
+    }
+    showToast(storageAlert, 6000)
+    useChatStore.setState({ storageAlert: null })
+  }, [storageAlert])
+  useEffect(bindChatPersistence, [])
+  useEffect(() => {
+    if (!android) {
+      return
+    }
+    return bindBackgroundKeepAlive({
+      stopSession: stopReply,
+      stopAllSessions: () => {
+        for (const sessionId of Object.keys(useChatStore.getState().streaming)) {
+          stopReply(sessionId)
+        }
+      },
+      openSession: async (sessionId) => {
+        if (!useChatStore.getState().ready) {
+          await initChat()
+        }
+        closeSettings()
+        closeSearchPanel()
+        closeMobileSider()
+        selectSession(sessionId)
+      },
+      getActiveSessionId: () => useChatStore.getState().activeId,
+    })
+  }, [])
+  useEffect(() => {
+    if (android && activeId) {
+      clearSessionNotification(activeId)
+    }
+  }, [activeId])
+
+  // 搜索结果面板只属于当前会话
+  useEffect(closeSearchPanel, [activeId])
+  // 工具详情抽屉只属于当前会话
+  useEffect(closeToolDetail, [activeId])
+  // 切换会话时停止朗读
+  useEffect(stopReadAloud, [activeId])
+  // Web 窄屏切换布局时收起抽屉；Android 跨 840dp 断点时与官方一致（窄→宽展开，宽→窄收起）
+  useEffect(() => {
+    if (!android) {
+      if (isMobile) {
+        closeMobileSider()
+      }
+      return
+    }
+    if (prevAndroidWideRef.current === androidWide) {
+      return
+    }
+    prevAndroidWideRef.current = androidWide
+    if (androidWide) {
+      openMobileSider()
+    } else {
+      closeMobileSider()
+    }
+  }, [androidWide, isMobile])
+
+  useEffect(() => {
+    if (!desktop) {
+      return
+    }
+    const handleAction = (action: string) => {
+      if (useChatStore.getState().importingHistory) {
+        return
+      }
+      if (action === 'new-chat') {
+        closeSettings()
+        closeSearchPanel()
+        closeDesktopSearch()
+        newChat()
+      } else if (action === 'settings' || action === 'sync') {
+        openSettings(action === 'settings' ? 'general' : 'sync')
+      } else if (action === 'search' && !useSettingsDialog.getState().open) {
+        openDesktopSearch()
+        document.querySelector<HTMLInputElement>('input[type="search"]')?.focus()
+      }
+    }
+    const shortcuts = new Map([
+      ['KeyN', 'new-chat'], ['Comma', 'settings'], ['KeyF', 'search'], ['Shift+KeyS', 'sync'],
+    ])
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!event.ctrlKey || event.altKey || event.isComposing || event.defaultPrevented) {
+        return
+      }
+      const command = shortcuts.get((event.shiftKey ? 'Shift+' : '') + event.code)
+      if (command) {
+        event.preventDefault()
+        if (!event.repeat) {
+          handleAction(command)
+        }
+      }
+    }
+    const off = desktop.onAction(handleAction)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      off()
+    }
+  }, [])
+
+  useEffect(() => {
+    const unbindSync = initCloudSync()
+    void initChat().then(() => {
+      notifyAppChatReady()
+    })
+    if (desktop) {
+      const key = 'elsewhere:desktop-sync-intro-seen-v1'
+      try {
+        if (localStorage.getItem(key) === null) {
+          if (!configuredAtLaunch.current && !useCloudSyncStore.getState().config.enabled) {
+            openSettings('sync')
+          }
+          localStorage.setItem(key, '1')
+        }
+      } catch {
+        // The sidebar still provides setup when local storage is unavailable.
+      }
+    } else if (!android) {
+      ensureApiKey()
+    }
+    return unbindSync
+  }, [])
+
+  useEffect(() => {
+    if (!android) {
+      return
+    }
+    const onBack = (event: Event) => {
+      if (useSettingsDialog.getState().open) {
+        return
+      }
+      if (document.querySelector('[role="dialog"]')) {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      } else if (useSearchPanel.getState().entry) {
+        closeSearchPanel()
+      } else if (
+        useChatShare.getState().phase === 'selecting' ||
+        useChatShare.getState().phase === 'generating'
+      ) {
+        window.dispatchEvent(new Event('android-exit-chat-share'))
+      } else if (useMobileSider.getState().open && useMobileSider.getState().searchOpen) {
+        closeDrawerSearch()
+      } else if (!isAndroidWide() && useMobileSider.getState().open) {
+        closeMobileSider()
+      } else {
+        return
+      }
+      event.preventDefault()
+    }
+    window.addEventListener('android-back', onBack)
+    return () => window.removeEventListener('android-back', onBack)
+  }, [])
+
+  if (needsApiKey) {
+    return <ApiKeyScreen />
+  }
+
+  return (
+    <>
+      <div
+        ref={frameRef}
+        className={styles.frame}
+        data-drawer-open={drawerOpen}
+        data-drawer-search={android && searchOpen ? 'true' : undefined}
+        data-drawer-layout={android ? (androidWide ? 'side' : 'modal') : undefined}
+        {...(android && !androidWide ? drawerGesture : {})}
+      >
+        {isMobile ? <MobileSider /> : siderCollapsed ? null : <Sider />}
+        <main ref={mainRef} className={styles.main}>
+          {secretError ? (
+            <div className={styles.saveError} role="alert">
+              <span>{secretError}</span>
+              <Button variant="outlined" size="s" onClick={() => void desktop?.openDataFolder()}>
+                {tx('打开凭据文件夹', 'Open credentials folder')}
+              </Button>
+            </div>
+          ) : null}
+          {saveError ? (
+            <div className={styles.saveError} role="alert">
+              <span>{t('sessionSaveFailed')}</span>
+              <Button
+                variant="outlined"
+                size="s"
+                disabled={importingHistory}
+                onClick={retrySaveSessions}
+              >
+                {t('retry')}
+              </Button>
+            </div>
+          ) : null}
+          <div className={styles.content}>
+            {siderCollapsed ? <CollapsedSider /> : null}
+            <ChatContent isMobile={isMobile} siderCollapsed={siderCollapsed} />
+          </div>
+        </main>
+        <SearchPanel />
+      </div>
+      {android ? <AndroidSettings chatFrame={frameRef} /> : <SettingsDialog />}
+      <SessionStatusSheet />
+      <ModelSessionDrawer />
+      <ToolDetailSheet />
+      <ToolsDrawer />
+      <Toast />
+    </>
+  )
+}

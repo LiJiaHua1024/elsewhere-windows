@@ -1,0 +1,143 @@
+'use strict'
+
+const { assertTrustedSender, validateRequest, redirectedRequest } = require('./security.cjs')
+const MAX_ACTIVE_PER_WINDOW = 24
+const CHUNK_BYTES = 64 * 1024
+const IDLE_TIMEOUT_MS = 180_000
+const MAX_LIFETIME_MS = 30 * 60_000
+
+function installNetworkBridge(ipcMain, session) {
+  const active = new Map()
+  const keyFor = (event, id) => `${event.sender.id}:${id}`
+  const getOwn = (event, id) => {
+    assertTrustedSender(event)
+    return active.get(keyFor(event, id))
+  }
+  const stop = (state, reason) => {
+    if (state.stopped) return
+    if (reason && !state.sender.isDestroyed()) {
+      state.sender.send('desktop:network-event', { id: state.id, type: 'error', message: reason.message || String(reason) })
+    }
+    state.stopped = true
+    state.controller.abort(reason)
+    state.release?.()
+    clearTimeout(state.idleTimer)
+    clearTimeout(state.lifetimeTimer)
+    state.sender.removeListener('destroyed', state.onDestroyed)
+    active.delete(state.key)
+  }
+  const touch = (state) => {
+    clearTimeout(state.idleTimer)
+    state.idleTimer = setTimeout(() => stop(state, new Error('连接长时间没有响应，请重试。')), IDLE_TIMEOUT_MS)
+  }
+  const send = (state, data) => {
+    if (!state.sender.isDestroyed() && !state.stopped) state.sender.send('desktop:network-event', { id: state.id, ...data })
+  }
+
+  ipcMain.handle('desktop:network-open', async (event, input) => {
+    assertTrustedSender(event)
+    const request = validateRequest(input)
+    const key = keyFor(event, request.id)
+    if (active.has(key)) throw new Error('Duplicate request identifier')
+    const count = [...active.values()].filter((s) => s.sender === event.sender).length
+    if (count >= MAX_ACTIVE_PER_WINDOW) throw new Error('并行请求过多，请稍后重试。')
+    const state = { id: request.id, key, sender: event.sender, controller: new AbortController(), stopped: false, release: null, idleTimer: null, lifetimeTimer: null, onDestroyed: null }
+    state.onDestroyed = () => stop(state, new Error('Window closed'))
+    state.sender.once('destroyed', state.onDestroyed)
+    state.lifetimeTimer = setTimeout(() => stop(state, new Error('单次请求超过 30 分钟，请重试。')), MAX_LIFETIME_MS)
+    touch(state)
+    active.set(key, state)
+
+    try {
+      let current = request
+      let response
+      for (let hop = 0; hop <= 5; hop++) {
+        response = await session.fetch(current.url, {
+          method: current.method,
+          headers: current.headers,
+          body: current.body === undefined ? undefined : new Uint8Array(current.body),
+          signal: state.controller.signal,
+          credentials: 'omit',
+          redirect: 'manual',
+          cache: 'no-store',
+        })
+        touch(state)
+        if (![301, 302, 303, 307, 308].includes(response.status) || !response.headers.get('location')) break
+        if (request.redirect === 'manual') break
+        await response.body?.cancel()
+        if (request.redirect === 'error') throw new Error('此接口不允许重定向，请在设置中填写最终服务地址。')
+        if (hop === 5) throw new Error('服务器重定向次数过多。')
+        current = redirectedRequest(current, response.headers.get('location'), response.status)
+      }
+      const headers = [...response.headers.entries()].filter(([name]) => !['set-cookie', 'set-cookie2'].includes(name.toLowerCase()))
+      const metadata = { status: response.status, statusText: response.statusText, headers, url: response.url || current.url, redirected: current.url !== request.url }
+      const reader = response.body?.getReader()
+      // Wait for renderer pull requests before crossing IPC. At most one chunk is in flight.
+      state.release = null
+      state.credits = 0
+      const nextCredit = () => state.credits > 0
+        ? (state.credits--, Promise.resolve())
+        : new Promise((resolve) => { state.release = resolve })
+      const pump = async () => {
+        try {
+          if (reader) {
+            while (!state.stopped) {
+              await nextCredit()
+              state.release = null
+              if (state.stopped) break
+              const part = await reader.read()
+              touch(state)
+              if (part.done) break
+              // A network read can exceed our IPC chunk size. Each subdivision consumes a credit.
+              for (let offset = 0; offset < part.value.byteLength; offset += CHUNK_BYTES) {
+                if (offset > 0) {
+                  await nextCredit()
+                  state.release = null
+                  if (state.stopped) break
+                }
+                const bytes = part.value.slice(offset, offset + CHUNK_BYTES)
+                send(state, { type: 'data', bytes: bytes.buffer })
+              }
+            }
+          }
+          if (!state.stopped) send(state, { type: 'end' })
+        } catch (error) {
+          send(state, { type: 'error', message: error instanceof Error ? error.message : String(error) })
+        } finally {
+          await reader?.cancel().catch(() => {})
+          stop(state)
+        }
+      }
+      // The invoke response establishes the renderer stream before the first pull credit arrives.
+      void pump()
+      return metadata
+    } catch (error) {
+      stop(state)
+      throw error
+    }
+  })
+
+  ipcMain.on('desktop:network-pull', (event, id) => {
+    try {
+      const state = getOwn(event, id)
+      if (!state || state.stopped) return
+      touch(state)
+      if (state.release) {
+        const release = state.release
+        state.release = null
+        release()
+      } else {
+        state.credits = Math.min((state.credits || 0) + 1, 1)
+      }
+    } catch { /* Untrusted frames cannot control requests. */ }
+  })
+  ipcMain.on('desktop:network-cancel', (event, id) => {
+    try {
+      const state = getOwn(event, id)
+      if (state) stop(state, new Error('Request cancelled'))
+    } catch { /* Ignore untrusted frames. */ }
+  })
+  return () => { for (const state of active.values()) stop(state, new Error('Application exiting')) }
+}
+
+module.exports = { installNetworkBridge }
