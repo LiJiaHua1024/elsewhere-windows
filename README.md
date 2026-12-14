@@ -20,7 +20,7 @@
 
 ---
 
-**Elsewhere Windows** 是基于开源项目 [LiJiaHua1024/deepseek-elsewhere](https://github.com/LiJiaHua1024/deepseek-elsewhere)（`v0.8.0` / `versionCode 13`，演进自 [deepseek-app-replica](https://github.com/LiJiaHua1024/deepseek-app-replica)）移植的 Windows 桌面客户端，由 **平沢十五** 维护。
+**Elsewhere Windows** 是基于开源项目 [LiJiaHua1024/deepseek-elsewhere](https://github.com/LiJiaHua1024/deepseek-elsewhere)（`v0.8.0` / `versionCode 13`，演进自 [deepseek-app-replica](https://github.com/LiJiaHua1024/deepseek-app-replica)）移植的 Windows 桌面客户端，由 **平沢十五** 维护。（同时感谢LiJiaHua1024大佬的鼎力支持，没有TA的开源贡献，也就没有现在这个Windos版的大肥鱼demo）
 
 它保留了原版纯粹、克制的聊天体验，完全**本地优先**，无需自建服务器：直接使用个人 API Key 或兼容端点，并复用原版 WebDAV / S3 / GitHub 端到端加密同步协议，与 Android 端共用同一同步通道。
 
