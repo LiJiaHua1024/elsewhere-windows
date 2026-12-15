@@ -35,6 +35,25 @@ describe('Windows desktop secret storage adapter', () => {
     assert.equal(storage.writeDesktopSecret('failed-migration', 'replace-me'), false)
     assert.equal(local.getItem('failed-migration'), 'keep-me')
   })
+  it('keeps writes retryable after a transient encrypted write failure', () => {
+    const previous = fakeBridge.writeSecret
+    let failOnce = true
+    fakeBridge.writeSecret = (key: string, value: string | null) => {
+      if (failOnce) {
+        failOnce = false
+        return false
+      }
+      secrets.set(key, value)
+      return true
+    }
+    try {
+      assert.equal(storage.writeDesktopSecret('retry-key', 'safe-value'), false)
+      assert.equal(storage.writeDesktopSecret('retry-key', 'safe-value'), true)
+      assert.equal(secrets.get('retry-key'), 'safe-value')
+    } finally {
+      fakeBridge.writeSecret = previous
+    }
+  })
   it('surfaces encrypted storage failures instead of writing plaintext', () => {
     assert.equal(storage.writeDesktopSecret('api', 'never-plaintext'), false)
     assert.equal(local.getItem('api'), null)

@@ -4,6 +4,25 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 const MAX_SECRET_CHARS = 4 * 1024 * 1024
+const RENAME_RETRY_DELAYS_MS = [10, 20, 40, 80, 160]
+const RETRYABLE_FS_ERRORS = new Set(['EPERM', 'EBUSY', 'EACCES'])
+
+const waitSync = (ms) => {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+}
+
+const renameWithRetry = (from, to) => {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      fs.renameSync(from, to)
+      return
+    } catch (error) {
+      const retryable = error && RETRYABLE_FS_ERRORS.has(error.code)
+      if (!retryable || attempt >= RENAME_RETRY_DELAYS_MS.length) throw error
+      waitSync(RENAME_RETRY_DELAYS_MS[attempt])
+    }
+  }
+}
 
 function createSecretStore(file, safeStorage, allowedKeys) {
   let cache
@@ -43,7 +62,7 @@ function createSecretStore(file, safeStorage, allowedKeys) {
       else next[key] = value
       const encrypted = safeStorage.encryptString(JSON.stringify(next))
       fs.mkdirSync(path.dirname(file), { recursive: true })
-      const tmp = file + '.pending'
+      const tmp = `${file}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.pending`
       let fd
       try {
         fd = fs.openSync(tmp, 'w', 0o600)
@@ -51,11 +70,13 @@ function createSecretStore(file, safeStorage, allowedKeys) {
         fs.fsyncSync(fd)
         fs.closeSync(fd)
         fd = undefined
-        fs.renameSync(tmp, file)
+        renameWithRetry(tmp, file)
         cache = next
         lastError = ''
       } finally {
-        if (fd !== undefined) fs.closeSync(fd)
+        if (fd !== undefined) {
+          try { fs.closeSync(fd) } catch { /* Preserve the original write failure. */ }
+        }
         try { fs.unlinkSync(tmp) } catch { /* It was atomically renamed. */ }
       }
       return true

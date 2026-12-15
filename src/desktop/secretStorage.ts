@@ -1,6 +1,8 @@
 import { desktop } from './bridge.js'
 
 const errors = new Map<string, string>()
+// Only a failed encrypted read blocks later writes; a failed write must stay retryable.
+const readFailedKeys = new Set<string>()
 const listeners = new Set<() => void>()
 const publish = (key: string, message?: string) => {
   if (message) {
@@ -28,11 +30,13 @@ export const readDesktopSecret = (key: string): string | null => {
   try {
     const saved = desktop.readSecret(key)
     if (saved !== null) {
+      readFailedKeys.delete(key)
       publish(key)
       return saved
     }
     const legacy = typeof localStorage === 'undefined' ? null : localStorage.getItem(key)
     if (legacy === null) {
+      readFailedKeys.delete(key)
       publish(key)
       return null
     }
@@ -40,9 +44,11 @@ export const readDesktopSecret = (key: string): string | null => {
       throw new Error('无法加密保存原有凭据，原数据保持不变。')
     }
     localStorage.removeItem(key)
+    readFailedKeys.delete(key)
     publish(key)
     return legacy
   } catch (error) {
+    readFailedKeys.add(key)
     publish(key, error instanceof Error ? error.message : '无法读取 Windows 加密凭据。')
     return null
   }
@@ -54,7 +60,7 @@ export const writeDesktopSecret = (key: string, value: string | null): boolean =
   }
   try {
     // A failed encrypted read must not turn into a destructive write of an empty snapshot.
-    if (errors.has(key)) {
+    if (readFailedKeys.has(key)) {
       throw new Error('此凭据读取失败，已阻止覆盖。请恢复原 Windows 账户或凭据文件后重新打开应用。')
     }
     if (!desktop.writeSecret(key, value)) {
