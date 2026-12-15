@@ -195,7 +195,8 @@ function makeWindow() {
   win.on('enter-full-screen', notifyFullscreen)
   win.on('leave-full-screen', notifyFullscreen)
   win.webContents.on('before-input-event', (event, input) => {
-    if (input.type === 'keyDown' && (input.control || input.meta) && input.code === 'KeyR') {
+    if (input.type !== 'keyDown') return
+    if (((input.control || input.meta) && input.code === 'KeyR') || input.code === 'F5') {
       event.preventDefault()
     }
   })

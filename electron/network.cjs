@@ -13,6 +13,17 @@ function installNetworkBridge(ipcMain, session) {
     assertTrustedSender(event)
     return active.get(keyFor(event, id))
   }
+  const senderRecords = new Map()
+  const releaseSender = (state) => {
+    const record = state.senderRecord
+    if (!record) return
+    state.senderRecord = null
+    record.states.delete(state)
+    if (record.states.size === 0) {
+      record.dispose()
+      senderRecords.delete(record.sender)
+    }
+  }
   const stop = (state, reason) => {
     if (state.stopped) return
     if (reason && !state.sender.isDestroyed()) {
@@ -23,8 +34,35 @@ function installNetworkBridge(ipcMain, session) {
     state.release?.()
     clearTimeout(state.idleTimer)
     clearTimeout(state.lifetimeTimer)
-    state.sender.removeListener('destroyed', state.onDestroyed)
+    releaseSender(state)
     active.delete(state.key)
+  }
+  const getSenderRecord = (sender) => {
+    let record = senderRecords.get(sender)
+    if (record) return record
+    const states = new Set()
+    const stopAll = (reason) => {
+      for (const state of [...states]) stop(state, reason)
+    }
+    const onDestroyed = () => stopAll(new Error('Window closed'))
+    const onRendererGone = () => stopAll(new Error('Renderer process exited'))
+    const onNavigate = (_event, _url, _isInPlace, isMainFrame) => {
+      if (isMainFrame) stopAll(new Error('Page reloaded'))
+    }
+    sender.on('destroyed', onDestroyed)
+    sender.on('render-process-gone', onRendererGone)
+    sender.on('did-start-navigation', onNavigate)
+    record = {
+      sender,
+      states,
+      dispose: () => {
+        sender.removeListener('destroyed', onDestroyed)
+        sender.removeListener('render-process-gone', onRendererGone)
+        sender.removeListener('did-start-navigation', onNavigate)
+      },
+    }
+    senderRecords.set(sender, record)
+    return record
   }
   const touch = (state) => {
     clearTimeout(state.idleTimer)
@@ -41,9 +79,10 @@ function installNetworkBridge(ipcMain, session) {
     if (active.has(key)) throw new Error('Duplicate request identifier')
     const count = [...active.values()].filter((s) => s.sender === event.sender).length
     if (count >= MAX_ACTIVE_PER_WINDOW) throw new Error('并行请求过多，请稍后重试。')
-    const state = { id: request.id, key, sender: event.sender, controller: new AbortController(), stopped: false, release: null, idleTimer: null, lifetimeTimer: null, onDestroyed: null }
-    state.onDestroyed = () => stop(state, new Error('Window closed'))
-    state.sender.once('destroyed', state.onDestroyed)
+    const state = { id: request.id, key, sender: event.sender, controller: new AbortController(), stopped: false, release: null, idleTimer: null, lifetimeTimer: null, senderRecord: null }
+    const senderRecord = getSenderRecord(event.sender)
+    senderRecord.states.add(state)
+    state.senderRecord = senderRecord
     state.lifetimeTimer = setTimeout(() => stop(state, new Error('单次请求超过 30 分钟，请重试。')), MAX_LIFETIME_MS)
     touch(state)
     active.set(key, state)

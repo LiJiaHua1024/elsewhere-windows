@@ -16,13 +16,19 @@ const makeHarness = (fetch) => {
   const handlers = new Map()
   const listeners = new Map()
   const events = []
-  const senderListeners = new Set()
+  const senderListeners = new Map()
+  const addSenderListener = (name, callback) => {
+    const set = senderListeners.get(name) ?? new Set()
+    set.add(callback)
+    senderListeners.set(name, set)
+  }
   const sender = {
     id: 7,
     mainFrame: frame,
     isDestroyed: () => false,
-    once: (_name, callback) => senderListeners.add(callback),
-    removeListener: (_name, callback) => senderListeners.delete(callback),
+    on: addSenderListener,
+    once: addSenderListener,
+    removeListener: (name, callback) => senderListeners.get(name)?.delete(callback),
     send: (channel, payload) => events.push({ channel, ...payload }),
   }
   const ipc = {
@@ -35,6 +41,10 @@ const makeHarness = (fetch) => {
     open: (input) => handlers.get('desktop:network-open')(event, input),
     pull: (id) => listeners.get('desktop:network-pull')(event, id),
     cancel: (id) => listeners.get('desktop:network-cancel')(event, id),
+    emitSender: (name, ...args) => {
+      for (const callback of [...(senderListeners.get(name) ?? [])]) callback(...args)
+    },
+    listenerCount: (name) => senderListeners.get(name)?.size ?? 0,
     events,
     stop,
   }
@@ -133,6 +143,21 @@ describe('Electron network IPC bridge', () => {
     const harness = makeHarness(async () => new Response(null, { status: 307, headers: { location: 'https://other.test/' } }))
     try {
       await assert.rejects(harness.open(request({ headers: [['Authorization', 'Bearer local-test']] })), /保护密钥/)
+    } finally { harness.stop() }
+  })
+  it('cleans up active requests on main-frame navigation and shares one listener set', async () => {
+    const harness = makeHarness((_url, init) => new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true })))
+    try {
+      const first = harness.open(request())
+      const second = harness.open(request({ id: '12345678-1234-1234-1234-123456789abd' }))
+      await new Promise((resolve) => setImmediate(resolve))
+      assert.equal(harness.listenerCount('did-start-navigation'), 1)
+      harness.emitSender('did-start-navigation', {}, 'app://elsewhere/index.html', false, true)
+      await assert.rejects(first)
+      await assert.rejects(second)
+      assert.equal(harness.listenerCount('did-start-navigation'), 0)
+      assert.equal(harness.listenerCount('render-process-gone'), 0)
+      assert.equal(harness.listenerCount('destroyed'), 0)
     } finally { harness.stop() }
   })
   it('cancels active requests and rejects untrusted frames', async () => {
