@@ -441,21 +441,22 @@ export const useVoiceConfig = create<VoiceStoreState>(() => ({
   secrets: loadSecrets(),
 }))
 
-const updateConfig = (updater: (current: VoiceConfig) => VoiceConfig) => {
+const updateConfig = (updater: (current: VoiceConfig) => VoiceConfig): boolean => {
   const next = updater(useVoiceConfig.getState().config)
-  writeStorage(VOICE_CONFIG_STORAGE_KEY, JSON.stringify(next))
+  const saved = writeStorage(VOICE_CONFIG_STORAGE_KEY, JSON.stringify(next))
   useVoiceConfig.setState({ config: next })
   touchSettingsDomain('voice')
   emitSyncLocalChange('settings')
+  return saved
 }
 
-const updateSecrets = (patch: Partial<VoiceSecrets>) => {
+const updateSecrets = (patch: Partial<VoiceSecrets>): boolean => {
   const current = useVoiceConfig.getState().secrets
   const next: VoiceSecrets = {
     ttsApiKey: patch.ttsApiKey !== undefined ? patch.ttsApiKey.trim() : current.ttsApiKey,
     asrApiKey: patch.asrApiKey !== undefined ? patch.asrApiKey.trim() : current.asrApiKey,
   }
-  if (!persistSecrets(next)) {return}
+  if (!persistSecrets(next)) {return false}
   useVoiceConfig.setState({ secrets: next })
   if (next.ttsApiKey !== current.ttsApiKey) {
     touchCredential('tts')
@@ -464,17 +465,25 @@ const updateSecrets = (patch: Partial<VoiceSecrets>) => {
     touchCredential('asr')
   }
   emitSyncLocalChange('settings')
+  return true
 }
 
-export const hydrateSyncedVoice = (config: VoiceConfig, secrets?: Partial<VoiceSecrets>) =>
+export const hydrateSyncedVoice = (config: VoiceConfig, secrets?: Partial<VoiceSecrets>): boolean =>
   withSyncSuppressed(() => {
     const fallback = useVoiceConfig.getState().config
     const normalized = normalizeConfig(config, fallback)
-    writeStorage(VOICE_CONFIG_STORAGE_KEY, JSON.stringify(normalized))
-    useVoiceConfig.setState({ config: normalized })
+    let nextSecrets: VoiceSecrets | undefined
     if (secrets) {
-      updateSecrets(secrets)
+      const current = useVoiceConfig.getState().secrets
+      nextSecrets = {
+        ttsApiKey: secrets.ttsApiKey !== undefined ? secrets.ttsApiKey.trim() : current.ttsApiKey,
+        asrApiKey: secrets.asrApiKey !== undefined ? secrets.asrApiKey.trim() : current.asrApiKey,
+      }
+      if (!persistSecrets(nextSecrets)) {return false}
     }
+    const configSaved = writeStorage(VOICE_CONFIG_STORAGE_KEY, JSON.stringify(normalized))
+    useVoiceConfig.setState(nextSecrets ? { config: normalized, secrets: nextSecrets } : { config: normalized })
+    return configSaved
   })
 
 export const setTtsProvider = (ttsProvider: TtsProviderId) => {

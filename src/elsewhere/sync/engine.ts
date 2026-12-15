@@ -113,7 +113,7 @@ export type SyncEngineDeps = {
   hydrateMemoryFromSync: typeof import('../memory/store.js').hydrateMemoryFromSync
   collectLocalSettingsSnapshot: () => SettingsSyncPayload
   collectLocalSecretsSnapshot: () => SecretsSyncPayload
-  applyMergedSettings: (merged: SettingsSyncPayload, secrets?: SecretsSyncPayload) => void
+  applyMergedSettings: (merged: SettingsSyncPayload, secrets?: SecretsSyncPayload) => boolean
   readSessionSyncHashes: () => Record<string, string>
   writeSessionSyncHashes: (hashes: Record<string, string>) => void
   dispatchFileReady: (fileId: string) => void
@@ -1464,10 +1464,14 @@ const runCloudSyncInner = async (options?: InnerSyncOptions): Promise<CloudSyncR
         }
         if (settingsHydratePayload) {
           const current = deps.collectLocalSettingsSnapshot()
-          deps.applyMergedSettings(
-            mergeSettingsSnapshots(current, settingsHydratePayload.merged),
-            settingsHydratePayload.secrets
-          )
+          if (
+            !deps.applyMergedSettings(
+              mergeSettingsSnapshots(current, settingsHydratePayload.merged),
+              settingsHydratePayload.secrets
+            )
+          ) {
+            throw new Error('无法保存同步的设置数据')
+          }
         }
         if (memoryHydratePayload) {
           await deps.hydrateMemoryFromSync(memoryHydratePayload)
