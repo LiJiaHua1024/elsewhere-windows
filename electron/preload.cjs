@@ -26,6 +26,11 @@ contextBridge.exposeInMainWorld('ElsewhereDesktop', {
   openExternal: (url) => ipcRenderer.invoke('desktop:open-external', url),
   openDataFolder: () => ipcRenderer.invoke('desktop:open-data-folder'),
   setTheme: (theme) => ipcRenderer.send('desktop:theme', theme),
+  onFullscreenChange: (listener) => {
+    const handler = (_event, fullscreen) => listener(Boolean(fullscreen))
+    ipcRenderer.on('desktop:fullscreen', handler)
+    return () => ipcRenderer.removeListener('desktop:fullscreen', handler)
+  },
   minimize: () => ipcRenderer.send('desktop:window', 'minimize'),
   maximize: () => ipcRenderer.send('desktop:window', 'maximize'),
   close: () => ipcRenderer.send('desktop:window', 'close'),

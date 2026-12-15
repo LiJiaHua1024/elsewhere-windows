@@ -189,6 +189,11 @@ function makeWindow() {
     try { void shell.openExternal(httpUrl(url).href) } catch { /* App navigation stays local. */ }
   })
   win.webContents.on('will-attach-webview', (event) => event.preventDefault())
+  const notifyFullscreen = () => {
+    if (win && !win.isDestroyed()) win.webContents.send('desktop:fullscreen', win.isFullScreen())
+  }
+  win.on('enter-full-screen', notifyFullscreen)
+  win.on('leave-full-screen', notifyFullscreen)
   win.webContents.on('before-input-event', (event, input) => {
     if (input.type === 'keyDown' && (input.control || input.meta) && input.code === 'KeyR') {
       event.preventDefault()
