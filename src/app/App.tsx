@@ -375,7 +375,7 @@ export const App = () => {
         newChat()
       } else if (action === 'settings' || action === 'sync') {
         openSettings(action === 'settings' ? 'general' : 'sync')
-      } else if (action === 'search' && !useSettingsDialog.getState().open) {
+      } else if (action === 'search' && !document.querySelector('[role="dialog"]')) {
         openDesktopSearch()
         document.querySelector<HTMLInputElement>('input[type="search"]')?.focus()
       }
@@ -389,6 +389,9 @@ export const App = () => {
       }
       const command = shortcuts.get((event.shiftKey ? 'Shift+' : '') + event.code)
       if (command) {
+        if (command === 'search' && document.querySelector('[role="dialog"]')) {
+          return
+        }
         event.preventDefault()
         if (!event.repeat) {
           handleAction(command)
