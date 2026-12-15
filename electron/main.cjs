@@ -115,13 +115,49 @@ async function start() {
     } catch { /* Ignore untrusted messages. */ }
   })
   stopNetwork = installNetworkBridge(ipcMain, session.defaultSession)
-  session.defaultSession.setPermissionCheckHandler((_contents, permission, requestingOrigin) => isTrustedPage(requestingOrigin) && ['media', 'clipboard-sanitized-write'].includes(permission))
+  let mediaPermission = 'ask'
+  let mediaAlwaysAllowed = false
+  const mediaPermissionFile = path.join(app.getPath('userData'), 'permissions.json')
+  try {
+    const saved = JSON.parse(fs.readFileSync(mediaPermissionFile, 'utf8'))
+    mediaAlwaysAllowed = saved?.media === true
+  } catch {
+    // No saved decision yet.
+  }
+  const saveMediaPermission = () => {
+    try {
+      fs.mkdirSync(path.dirname(mediaPermissionFile), { recursive: true })
+      fs.writeFileSync(mediaPermissionFile, JSON.stringify({ media: mediaAlwaysAllowed }))
+    } catch {
+      // A failed save only means the choice applies to this session.
+    }
+  }
+  const mediaGranted = () => mediaAlwaysAllowed || mediaPermission === 'granted'
+  session.defaultSession.setPermissionCheckHandler((_contents, permission, requestingOrigin, details) => {
+    if (!isTrustedPage(requestingOrigin)) return false
+    if (permission === 'clipboard-sanitized-write') return true
+    if (permission !== 'media') return false
+    if (details?.mediaType && details.mediaType !== 'audio') return false
+    return mediaGranted()
+  })
   session.defaultSession.setPermissionRequestHandler(async (contents, permission, callback, details) => {
-    if (!win || contents !== win.webContents || !isTrustedPage(details.requestingUrl || contents.getURL())) return callback(false)
+    if (!win || win.isDestroyed() || contents !== win.webContents || !isTrustedPage(details.requestingUrl || contents.getURL())) return callback(false)
     if (permission === 'clipboard-sanitized-write') return callback(true)
-    if (permission !== 'media' || details.mediaTypes?.some((kind) => kind !== 'audio')) return callback(false)
-    const result = await dialog.showMessageBox(win, { type: 'question', title: '允许使用麦克风？', message: '语音输入需要使用麦克风。', detail: '只有你启动语音输入时才录音。若配置了在线语音识别，录音会发送给你选择的服务。', buttons: ['允许本次使用', '不允许'], defaultId: 1, cancelId: 1 })
-    callback(result.response === 0)
+    if (permission !== 'media' || !details.mediaTypes?.length || details.mediaTypes.some((kind) => kind !== 'audio')) return callback(false)
+    if (mediaGranted()) return callback(true)
+    if (mediaPermission === 'denied') return callback(false)
+    const result = await dialog.showMessageBox(win, { type: 'question', title: '允许使用麦克风？', message: '语音输入需要使用麦克风。', detail: '只有你启动语音输入时才录音。若配置了在线语音识别，录音会发送给你选择的服务。', buttons: ['允许本次会话', '始终允许', '不允许'], defaultId: 0, cancelId: 2 })
+    if (!win || win.isDestroyed()) return callback(false)
+    if (result.response === 0) {
+      mediaPermission = 'granted'
+    } else if (result.response === 1) {
+      mediaAlwaysAllowed = true
+      mediaPermission = 'granted'
+      saveMediaPermission()
+    } else {
+      mediaPermission = 'denied'
+    }
+    callback(result.response !== 2)
   })
   makeWindow()
   nativeTheme.on('updated', setOverlay)

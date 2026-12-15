@@ -224,7 +224,6 @@ export const useVoiceInput = (onText: (text: string) => void) => {
       return
     }
 
-    setStatus('recording')
     try {
       const keepNativeWav = Boolean(android?.beginAsrUpload && asrProvider === 'openai')
       const recording = await startRecording(
@@ -241,6 +240,8 @@ export const useVoiceInput = (onText: (text: string) => void) => {
         return
       }
       recordingRef.current = recording
+      // Start the timer and recording UI only once the microphone is actually available.
+      setStatus('recording')
     } catch (error) {
       if (operationRef.current === operation) {
         setStatus('idle')
