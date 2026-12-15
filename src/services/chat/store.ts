@@ -2214,17 +2214,12 @@ export const applyRemoteSessionSync = async ({
   }
   const lockedDeletes = new Set<string>()
   try {
-    // Lock every pending delete before the first await so a local edit to a later
-    // session cannot slip into the gap between two IndexedDB deletions.
     for (const id of deleteTargets) {
+      // Re-check right before locking: edits to later sessions are allowed to win and
+      // must remove that id from this deletion batch.
+      if (blocked(id)) {continue}
       deletingSessions.add(id)
       lockedDeletes.add(id)
-    }
-    for (const id of deleteTargets) {
-      if (modified(id)) {
-        skipped.add(id)
-        continue
-      }
       await db.deleteSession(id)
     }
     // Suppress only the remote UI updates, not edits made while storage was busy.
