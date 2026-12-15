@@ -201,26 +201,30 @@ const readSavedWindowState = () => {
     return null
   }
 }
-const intersects = (a, b) =>
-  a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
 const getInitialWindowState = () => {
-  const workArea = screen.getPrimaryDisplay().workAreaSize
+  const saved = readSavedWindowState()
+  const savedBounds =
+    Number.isFinite(saved?.x) &&
+    Number.isFinite(saved?.y) &&
+    Number.isFinite(saved?.width) &&
+    saved.width > 0 &&
+    Number.isFinite(saved?.height) &&
+    saved.height > 0
+      ? { x: saved.x, y: saved.y, width: saved.width, height: saved.height }
+      : null
+  const workArea = savedBounds
+    ? screen.getDisplayMatching(savedBounds).workArea
+    : screen.getPrimaryDisplay().workArea
   const minWidth = Math.min(900, workArea.width)
   const minHeight = Math.min(620, workArea.height)
-  const saved = readSavedWindowState()
-  const savedWidth = Number.isFinite(saved?.width) ? saved.width : 1280
-  const savedHeight = Number.isFinite(saved?.height) ? saved.height : 860
-  const width = Math.max(minWidth, Math.min(savedWidth, workArea.width))
-  const height = Math.max(minHeight, Math.min(savedHeight, workArea.height))
-  let x
-  let y
-  if (Number.isFinite(saved?.x) && Number.isFinite(saved?.y)) {
-    const bounds = { x: saved.x, y: saved.y, width, height }
-    if (screen.getAllDisplays().some((display) => intersects(bounds, display.workArea))) {
-      x = saved.x
-      y = saved.y
-    }
-  }
+  const width = Math.max(minWidth, Math.min(savedBounds?.width ?? 1280, workArea.width))
+  const height = Math.max(minHeight, Math.min(savedBounds?.height ?? 860, workArea.height))
+  const x = savedBounds
+    ? Math.min(Math.max(savedBounds.x, workArea.x), workArea.x + workArea.width - width)
+    : undefined
+  const y = savedBounds
+    ? Math.min(Math.max(savedBounds.y, workArea.y), workArea.y + workArea.height - height)
+    : undefined
   return { width, height, minWidth, minHeight, ...(x === undefined ? {} : { x, y }), isMaximized: saved?.isMaximized === true }
 }
 const saveWindowState = (window) => {
