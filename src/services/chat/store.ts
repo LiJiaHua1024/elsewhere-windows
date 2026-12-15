@@ -834,19 +834,20 @@ const writeSessionTitle = (id: string, title: string, reportError = true) => {
   if (deletingSessions.has(id)) {
     return
   }
+  const updatedAt = Date.now()
   touchSessionMutation(id)
   updateBackgroundStream(id, { title })
   if (getSession(id)) {
-    updateSession(id, (session) => ({ ...session, title }))
+    updateSession(id, (session) => ({ ...session, title, updatedAt }))
     persist(id)
     return
   }
   set((state) => ({
     sessions: state.sessions.map((session) =>
-      session.id === id ? { ...session, title } : session
+      session.id === id ? { ...session, title, updatedAt } : session
     ),
   }))
-  const save = db.renameSession(id, title)
+  const save = db.renameSession(id, title, updatedAt)
   void (reportError ? save.catch(db.reportStorageError('rename session')) : save.catch(() => {}))
   emitSyncLocalChange('chats')
 }
