@@ -73,13 +73,15 @@ function installNetworkBridge(ipcMain, session) {
   }
 
   ipcMain.handle('desktop:network-open', async (event, input) => {
+    let state
+    try {
     assertTrustedSender(event)
     const request = validateRequest(input)
     const key = keyFor(event, request.id)
     if (active.has(key)) throw new Error('Duplicate request identifier')
     const count = [...active.values()].filter((s) => s.sender === event.sender).length
     if (count >= MAX_ACTIVE_PER_WINDOW) throw new Error('并行请求过多，请稍后重试。')
-    const state = { id: request.id, key, sender: event.sender, controller: new AbortController(), stopped: false, release: null, idleTimer: null, lifetimeTimer: null, senderRecord: null }
+    state = { id: request.id, key, sender: event.sender, controller: new AbortController(), stopped: false, release: null, idleTimer: null, lifetimeTimer: null, senderRecord: null }
     const senderRecord = getSenderRecord(event.sender)
     senderRecord.states.add(state)
     state.senderRecord = senderRecord
@@ -153,10 +155,14 @@ function installNetworkBridge(ipcMain, session) {
       }
       // The invoke response establishes the renderer stream before the first pull credit arrives.
       void pump()
-      return metadata
+      return { ok: true, value: metadata }
     } catch (error) {
       stop(state)
       throw error
+    }
+    } catch (error) {
+      if (state) stop(state)
+      return { ok: false, error: error instanceof Error ? error.message : String(error), name: error instanceof Error ? error.name : 'Error' }
     }
   })
 

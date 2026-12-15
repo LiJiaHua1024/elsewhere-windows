@@ -38,7 +38,16 @@ const makeHarness = (fetch) => {
   const stop = installNetworkBridge(ipc, { fetch })
   const event = { sender, senderFrame: frame }
   return {
-    open: (input) => handlers.get('desktop:network-open')(event, input),
+    openRaw: (input) => handlers.get('desktop:network-open')(event, input),
+    open: async (input) => {
+      const result = await handlers.get('desktop:network-open')(event, input)
+      if (!result?.ok) {
+        const error = new Error(result?.error || 'Desktop operation failed')
+        if (result?.name) error.name = result.name
+        throw error
+      }
+      return result.value
+    },
     pull: (id) => listeners.get('desktop:network-pull')(event, id),
     cancel: (id) => listeners.get('desktop:network-cancel')(event, id),
     emitSender: (name, ...args) => {
@@ -158,6 +167,14 @@ describe('Electron network IPC bridge', () => {
       assert.equal(harness.listenerCount('did-start-navigation'), 0)
       assert.equal(harness.listenerCount('render-process-gone'), 0)
       assert.equal(harness.listenerCount('destroyed'), 0)
+    } finally { harness.stop() }
+  })
+  it('preserves typed errors through the ipc invoke envelope', async () => {
+    const harness = makeHarness(async () => { throw new TypeError('network down') })
+    try {
+      const raw = await harness.openRaw(request())
+      assert.deepEqual(raw, { ok: false, error: 'network down', name: 'TypeError' })
+      await assert.rejects(harness.open(request()), (error) => error.name === 'TypeError' && error.message === 'network down')
     } finally { harness.stop() }
   })
   it('cancels active requests and rejects untrusted frames', async () => {

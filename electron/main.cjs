@@ -88,11 +88,18 @@ async function start() {
   handleSync('desktop:secret-read', (key) => store.read(key))
   handleSync('desktop:secret-write', (key, value) => store.write(key, value))
   handleSync('desktop:secret-status', () => store.status())
-  ipcMain.handle('desktop:open-external', async (event, raw) => {
+  const handleInvoke = (channel, handler) => ipcMain.handle(channel, async (event, ...args) => {
+    try {
+      return { ok: true, value: await handler(event, ...args) }
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error), name: error instanceof Error ? error.name : 'Error' }
+    }
+  })
+  handleInvoke('desktop:open-external', async (event, raw) => {
     assertTrustedSender(event)
     await shell.openExternal(httpUrl(raw).href)
   })
-  ipcMain.handle('desktop:open-data-folder', async (event) => {
+  handleInvoke('desktop:open-data-folder', async (event) => {
     assertTrustedSender(event)
     const error = await shell.openPath(app.getPath('userData'))
     if (error) throw new Error(error)
