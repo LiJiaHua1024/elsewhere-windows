@@ -1143,7 +1143,7 @@ export const VoiceAsrView = ({ variant }: { variant: 'android' | 'web' }) => {
     <div className={clsx(styles.container, variant === 'android' && styles.androidContainer)}>
       <div className={styles.card}>
         <div className={styles.cardTitle}>{tx('识别服务', 'Speech recognition service')}</div>
-        <div className={styles.grid3}>
+        <div className={asrProviders.length <= 2 ? styles.grid2 : styles.grid3}>
           {asrProviders.map((item) => {
             const active = effectiveAsrProvider === item.id
             return (
