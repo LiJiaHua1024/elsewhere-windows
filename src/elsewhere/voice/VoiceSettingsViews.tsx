@@ -18,10 +18,12 @@ import {
 import {
   applyOpenAiAsrPreset,
   applyOpenAiTtsPreset,
+  getEffectiveAsrProvider,
   getImportableModelProviders,
   importModelProviderForAsr,
   importModelProviderForTts,
   isOpenRouterUrl,
+  isSystemAsrSupported,
   OPENAI_ASR_PRESETS,
   OPENAI_TTS_PRESETS,
   setAsrApiKey,
@@ -1119,10 +1121,13 @@ export const VoiceAsrView = ({ variant }: { variant: 'android' | 'web' }) => {
 
   const importableProviders = useMemo(() => getImportableModelProviders(), [])
 
+  const effectiveAsrProvider = getEffectiveAsrProvider(config.asrProvider)
   const asrProviders: { id: AsrProviderId; label: string }[] = [
     { id: 'deepseek', label: 'DeepSeek' },
     { id: 'openai', label: tx('OpenAI 兼容', 'OpenAI-compatible') },
-    { id: 'system', label: tx('系统识别', 'System') },
+    ...(isSystemAsrSupported()
+      ? [{ id: 'system' as const, label: tx('系统识别', 'System') }]
+      : []),
   ]
 
   const languages: { id: AsrLanguage; label: string }[] = [
@@ -1138,7 +1143,7 @@ export const VoiceAsrView = ({ variant }: { variant: 'android' | 'web' }) => {
         <div className={styles.cardTitle}>{tx('识别服务', 'Speech recognition service')}</div>
         <div className={styles.grid3}>
           {asrProviders.map((item) => {
-            const active = config.asrProvider === item.id
+            const active = effectiveAsrProvider === item.id
             return (
               <button
                 key={item.id}
@@ -1153,7 +1158,7 @@ export const VoiceAsrView = ({ variant }: { variant: 'android' | 'web' }) => {
         </div>
       </div>
 
-      {config.asrProvider === 'deepseek' ? (
+      {effectiveAsrProvider === 'deepseek' ? (
         <div className={styles.card}>
           <div className={styles.cardTitle}>
             {tx('使用 DeepSeek 官方语音识别', 'Use DeepSeek speech recognition')}
@@ -1167,7 +1172,7 @@ export const VoiceAsrView = ({ variant }: { variant: 'android' | 'web' }) => {
         </div>
       ) : null}
 
-      {config.asrProvider === 'system' ? (
+      {effectiveAsrProvider === 'system' ? (
         <div className={styles.card}>
           <div className={styles.cardTitle}>{tx('识别语言', 'Language')}</div>
           <div className={styles.grid2}>
@@ -1188,7 +1193,7 @@ export const VoiceAsrView = ({ variant }: { variant: 'android' | 'web' }) => {
         </div>
       ) : null}
 
-      {config.asrProvider === 'openai' ? (
+      {effectiveAsrProvider === 'openai' ? (
         <div className={styles.card}>
           <div className={styles.cardHeaderRow}>
             <span className={styles.cardTitle}>{tx('快捷预设', 'Presets')}</span>

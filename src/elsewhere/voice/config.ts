@@ -149,6 +149,11 @@ const readDeepSeekKeyFromStorage = (): string => {
 }
 
 export const isDesktopSpeechRecognitionAvailable = (): boolean => {
+  // Electron exposes the Chromium Web Speech API surface without Google's private service
+  // key, so recognition.start() always fails with network/service-not-allowed errors.
+  if (desktop) {
+    return false
+  }
   if (typeof window === 'undefined') {
     return false
   }
@@ -176,6 +181,15 @@ export const isSystemTtsSupported = (): boolean => {
   }
   return typeof window !== 'undefined' && 'speechSynthesis' in window
 }
+
+/**
+ * Stored config keeps the cross-platform provider id so synced settings round-trip losslessly;
+ * desktop environments without system ASR transparently fall back to the OpenAI-compatible provider.
+ */
+export const getEffectiveAsrProvider = (provider: AsrProviderId): AsrProviderId =>
+  provider === 'system' && !isSystemAsrSupported() && typeof window !== 'undefined'
+    ? 'openai'
+    : provider
 
 export const normalizeVoiceBaseUrl = (raw: string): string => {
   const trimmed = raw.trim()
@@ -662,7 +676,9 @@ export const isAsrReady = (
   env?: { systemAsrAvailable?: boolean }
 ): boolean => {
   const systemAvailable = env?.systemAsrAvailable ?? isSystemAsrSupported()
-  switch (config.asrProvider) {
+  const provider =
+    config.asrProvider === 'system' && !systemAvailable ? 'openai' : config.asrProvider
+  switch (provider) {
     case 'deepseek':
       return Boolean(deepSeekApiKey?.trim())
     case 'openai':
@@ -681,7 +697,7 @@ export const getAsrSummaryLabel = (
   localeOrZh: Locale | boolean
 ): string => {
   const locale = resolveLocale(localeOrZh)
-  switch (config.asrProvider) {
+  switch (getEffectiveAsrProvider(config.asrProvider)) {
     case 'deepseek':
       return 'DeepSeek'
     case 'system':

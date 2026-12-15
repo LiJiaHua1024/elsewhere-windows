@@ -4,6 +4,7 @@ import {
   buildAudioSpeechUrl,
   buildAudioTranscriptionsUrl,
   buildOpenRouterSpeechModelsUrl,
+  getEffectiveAsrProvider,
   isAsrReady,
   isOpenRouterUrl,
   isTtsReady,
@@ -139,6 +140,27 @@ describe('Default voice strategy and readiness checks', () => {
       }),
       true
     )
+    assert.equal(
+      isAsrReady({ ...base, asrProvider: 'system' }, '', 'sk-asr-456', {
+        systemAsrAvailable: false,
+      }),
+      true
+    )
+  })
+
+  it('falls back from system recognition to OpenAI-compatible in desktop renderers', () => {
+    const previousWindow = (globalThis as { window?: unknown }).window
+    ;(globalThis as { window?: unknown }).window = {}
+    try {
+      assert.equal(getEffectiveAsrProvider('system'), 'openai')
+      assert.equal(getEffectiveAsrProvider('deepseek'), 'deepseek')
+    } finally {
+      if (previousWindow === undefined) {
+        delete (globalThis as { window?: unknown }).window
+      } else {
+        ;(globalThis as { window?: unknown }).window = previousWindow
+      }
+    }
   })
 })
 
