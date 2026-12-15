@@ -1,6 +1,6 @@
 'use strict'
 
-const { app, BrowserWindow, ipcMain, protocol, session, safeStorage, shell, dialog, Menu, nativeTheme } = require('electron')
+const { app, BrowserWindow, ipcMain, protocol, screen, session, safeStorage, shell, dialog, Menu, nativeTheme } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const { fileURLToPath } = require('node:url')
@@ -171,6 +171,52 @@ async function start() {
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) makeWindow() })
 }
 
+const WINDOW_STATE_FILE = 'window-state.json'
+const readSavedWindowState = () => {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), WINDOW_STATE_FILE), 'utf8'))
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+    return parsed
+  } catch {
+    return null
+  }
+}
+const intersects = (a, b) =>
+  a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
+const getInitialWindowState = () => {
+  const workArea = screen.getPrimaryDisplay().workAreaSize
+  const minWidth = Math.min(900, workArea.width)
+  const minHeight = Math.min(620, workArea.height)
+  const saved = readSavedWindowState()
+  const savedWidth = Number.isFinite(saved?.width) ? saved.width : 1280
+  const savedHeight = Number.isFinite(saved?.height) ? saved.height : 860
+  const width = Math.max(minWidth, Math.min(savedWidth, workArea.width))
+  const height = Math.max(minHeight, Math.min(savedHeight, workArea.height))
+  let x
+  let y
+  if (Number.isFinite(saved?.x) && Number.isFinite(saved?.y)) {
+    const bounds = { x: saved.x, y: saved.y, width, height }
+    if (screen.getAllDisplays().some((display) => intersects(bounds, display.workArea))) {
+      x = saved.x
+      y = saved.y
+    }
+  }
+  return { width, height, minWidth, minHeight, ...(x === undefined ? {} : { x, y }), isMaximized: saved?.isMaximized === true }
+}
+const saveWindowState = (window) => {
+  if (!window || window.isDestroyed()) return
+  try {
+    const bounds = window.getNormalBounds()
+    fs.mkdirSync(app.getPath('userData'), { recursive: true })
+    fs.writeFileSync(
+      path.join(app.getPath('userData'), WINDOW_STATE_FILE),
+      JSON.stringify({ ...bounds, isMaximized: window.isMaximized() })
+    )
+  } catch {
+    // Window geometry is best-effort.
+  }
+}
+
 function setOverlay() {
   if (!win || win.isDestroyed()) return
   const dark = nativeTheme.shouldUseDarkColors
@@ -179,8 +225,9 @@ function setOverlay() {
 }
 function action(value) { if (win && !win.isDestroyed()) win.webContents.send('desktop:action', value) }
 function makeWindow() {
+  const { isMaximized, ...windowState } = getInitialWindowState()
   win = new BrowserWindow({
-    width: 1280, height: 860, minWidth: 900, minHeight: 620,
+    ...windowState,
     title: 'Elsewhere', icon: path.join(__dirname, 'elsewhere.ico'), show: false, backgroundColor: nativeTheme.shouldUseDarkColors ? '#141414' : '#ffffff',
     titleBarStyle: 'hidden', titleBarOverlay: { color: '#141414', symbolColor: '#eeeeef', height: 38 },
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true, allowRunningInsecureContent: false, spellcheck: false },
@@ -207,7 +254,22 @@ function makeWindow() {
       event.preventDefault()
     }
   })
-  win.once('ready-to-show', () => win.show())
+  win.once('ready-to-show', () => {
+    if (!win || win.isDestroyed()) return
+    if (isMaximized) win.maximize()
+    win.show()
+  })
+  let windowStateTimer
+  const scheduleWindowStateSave = () => {
+    clearTimeout(windowStateTimer)
+    windowStateTimer = setTimeout(() => saveWindowState(win), 300)
+  }
+  win.on('resize', scheduleWindowStateSave)
+  win.on('move', scheduleWindowStateSave)
+  win.on('close', () => {
+    clearTimeout(windowStateTimer)
+    saveWindowState(win)
+  })
   win.on('closed', () => { win = undefined })
   const template = [{ label: '应用', submenu: [
     { label: '新建对话', click: () => action('new-chat') },
