@@ -47,6 +47,7 @@ export const useVoiceInput = (onText: (text: string) => void) => {
   const systemPartialRef = useRef('')
   const systemPendingFinishRef = useRef<((text: string | null) => void) | null>(null)
   const controllerRef = useRef<AbortController | null>(null)
+  const startingRef = useRef(false)
   const operationRef = useRef(0)
   const onTextRef = useRef(onText)
   onTextRef.current = onText
@@ -159,9 +160,11 @@ export const useVoiceInput = (onText: (text: string) => void) => {
     if (!AVAILABLE) {
       return
     }
-    if (status !== 'idle') {
+    if (startingRef.current || status !== 'idle') {
       return
     }
+    startingRef.current = true
+    try {
     const operation = ++operationRef.current
     const voiceConfig = useVoiceConfig.getState().config
     const asrProvider = getEffectiveAsrProvider(voiceConfig.asrProvider)
@@ -247,6 +250,9 @@ export const useVoiceInput = (onText: (text: string) => void) => {
         setStatus('idle')
         showToast(describeRecordingError(error))
       }
+    }
+    } finally {
+      startingRef.current = false
     }
   }, [status, finish, deliverText])
 

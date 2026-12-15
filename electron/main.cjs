@@ -139,6 +139,7 @@ async function start() {
   stopNetwork = installNetworkBridge(ipcMain, session.defaultSession)
   let mediaPermission = 'ask'
   let mediaAlwaysAllowed = false
+  let pendingMediaPrompt = null
   const mediaPermissionFile = path.join(app.getPath('userData'), 'permissions.json')
   try {
     const saved = JSON.parse(fs.readFileSync(mediaPermissionFile, 'utf8'))
@@ -168,7 +169,11 @@ async function start() {
     if (permission !== 'media' || !details.mediaTypes?.length || details.mediaTypes.some((kind) => kind !== 'audio')) return callback(false)
     if (mediaGranted()) return callback(true)
     if (mediaPermission === 'denied') return callback(false)
-    const result = await dialog.showMessageBox(win, { type: 'question', title: translate(uiLocale, 'micTitle'), message: translate(uiLocale, 'micMessage'), detail: translate(uiLocale, 'micDetail'), buttons: [translate(uiLocale, 'micAllowSession'), translate(uiLocale, 'micAllowAlways'), translate(uiLocale, 'micDeny')], defaultId: 0, cancelId: 2 })
+    if (!pendingMediaPrompt) {
+      pendingMediaPrompt = dialog.showMessageBox(win, { type: 'question', title: translate(uiLocale, 'micTitle'), message: translate(uiLocale, 'micMessage'), detail: translate(uiLocale, 'micDetail'), buttons: [translate(uiLocale, 'micAllowSession'), translate(uiLocale, 'micAllowAlways'), translate(uiLocale, 'micDeny')], defaultId: 0, cancelId: 2 })
+        .finally(() => { pendingMediaPrompt = null })
+    }
+    const result = await pendingMediaPrompt
     if (!win || win.isDestroyed()) return callback(false)
     if (result.response === 0) {
       mediaPermission = 'granted'
