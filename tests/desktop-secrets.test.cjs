@@ -2,10 +2,11 @@
 const { describe, it, after } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
+const os = require('node:os')
 const path = require('node:path')
 const { createSecretStore } = require('../electron/secrets.cjs')
 
-const root = path.resolve(__dirname, '../../../04_Temp/elsewhere-vault-unit')
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'elsewhere-vault-unit-'))
 const keys = new Set(['api-key', 'sync-secrets'])
 const fakeEncryption = {
   isEncryptionAvailable: () => true,

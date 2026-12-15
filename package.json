@@ -69,7 +69,7 @@
     "asar": true,
     "electronDist": "node_modules/electron/dist",
     "directories": {
-      "output": "../../03_Output/Elsewhere-Windows-${version}"
+      "output": "release/Elsewhere-Windows-${version}"
     },
     "files": [
       "dist/**/*",
