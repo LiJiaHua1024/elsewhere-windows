@@ -183,6 +183,15 @@ export const isSystemTtsSupported = (): boolean => {
 }
 
 /**
+ * Synced configs keep the originating provider id; non-Android builds can only play Edge TTS
+ * through the system speech engine, so playback and settings map it at the user boundary.
+ */
+export const getEffectiveTtsProvider = (
+  provider: TtsProviderId,
+  isAndroid = Boolean(android)
+): TtsProviderId => (provider === 'edge' && !isAndroid ? 'system' : provider)
+
+/**
  * Stored config keeps the cross-platform provider id so synced settings round-trip losslessly;
  * desktop environments without system ASR transparently fall back to the OpenAI-compatible provider.
  */
@@ -275,11 +284,8 @@ export const resolveDefaultVoiceConfig = (env: {
   systemAsrLanguage: 'auto',
 })
 
-const isTtsProviderId = (value: unknown, isAndroid: boolean): value is TtsProviderId =>
-  value === 'deepseek' ||
-  value === 'openai' ||
-  value === 'system' ||
-  (value === 'edge' && isAndroid)
+const isTtsProviderId = (value: unknown): value is TtsProviderId =>
+  value === 'deepseek' || value === 'openai' || value === 'system' || value === 'edge'
 
 const isAsrProviderId = (value: unknown): value is AsrProviderId =>
   value === 'deepseek' || value === 'openai' || value === 'system'
@@ -293,7 +299,7 @@ const isOpenAiTtsPresetId = (value: unknown): value is OpenAiTtsPresetId =>
 const isOpenAiAsrPresetId = (value: unknown): value is OpenAiAsrPresetId =>
   typeof value === 'string' && Object.hasOwn(OPENAI_ASR_PRESETS, value)
 
-const normalizeConfig = (raw: unknown, fallback: VoiceConfig, isAndroid: boolean): VoiceConfig => {
+const normalizeConfig = (raw: unknown, fallback: VoiceConfig): VoiceConfig => {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return fallback
   }
@@ -312,9 +318,7 @@ const normalizeConfig = (raw: unknown, fallback: VoiceConfig, isAndroid: boolean
       : {}
 
   return {
-    ttsProvider: isTtsProviderId(obj.ttsProvider, isAndroid)
-      ? obj.ttsProvider
-      : fallback.ttsProvider,
+    ttsProvider: isTtsProviderId(obj.ttsProvider) ? obj.ttsProvider : fallback.ttsProvider,
     edgeVoiceId:
       typeof obj.edgeVoiceId === 'string' && obj.edgeVoiceId.trim()
         ? obj.edgeVoiceId.trim()
@@ -421,7 +425,7 @@ const loadInitialVoiceConfig = (): VoiceConfig => {
     return fallback
   }
   try {
-    return normalizeConfig(JSON.parse(raw), fallback, isAndroid)
+    return normalizeConfig(JSON.parse(raw), fallback)
   } catch {
     return fallback
   }
@@ -464,9 +468,8 @@ const updateSecrets = (patch: Partial<VoiceSecrets>) => {
 
 export const hydrateSyncedVoice = (config: VoiceConfig, secrets?: Partial<VoiceSecrets>) =>
   withSyncSuppressed(() => {
-    const isAndroid = Boolean(android)
     const fallback = useVoiceConfig.getState().config
-    const normalized = normalizeConfig(config, fallback, isAndroid)
+    const normalized = normalizeConfig(config, fallback)
     writeStorage(VOICE_CONFIG_STORAGE_KEY, JSON.stringify(normalized))
     useVoiceConfig.setState({ config: normalized })
     if (secrets) {
@@ -652,7 +655,8 @@ export const isTtsReady = (
 ): boolean => {
   const isAndroid = env?.isAndroid ?? Boolean(android)
   const systemAvailable = env?.systemTtsAvailable ?? isSystemTtsSupported()
-  switch (config.ttsProvider) {
+  const provider = getEffectiveTtsProvider(config.ttsProvider, isAndroid)
+  switch (provider) {
     case 'edge':
       return isAndroid
     case 'deepseek':

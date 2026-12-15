@@ -19,6 +19,7 @@ import {
   applyOpenAiAsrPreset,
   applyOpenAiTtsPreset,
   getEffectiveAsrProvider,
+  getEffectiveTtsProvider,
   getImportableModelProviders,
   importModelProviderForAsr,
   importModelProviderForTts,
@@ -286,7 +287,7 @@ export const getTtsSummaryText = (
   const locale = resolveLocale(localeOrZh)
   const config = useVoiceConfig.getState().config
   const dsVoice = useSettings.getState().ttsVoice
-  switch (config.ttsProvider) {
+  switch (getEffectiveTtsProvider(config.ttsProvider)) {
     case 'edge': {
       const voice = getEdgeVoiceById(config.edgeVoiceId, edgeVoices as never, locale)
       return `Edge ${voice.name}`
@@ -326,6 +327,7 @@ export const VoiceTtsView = ({
   const [orSheetOpen, setOrSheetOpen] = useState(false)
 
   const showEdge = Boolean(android)
+  const effectiveTtsProvider = getEffectiveTtsProvider(config.ttsProvider)
   const providerOptions: { id: TtsProviderId; label: string }[] = showEdge
     ? [
         { id: 'edge', label: tx('Edge 语音', 'Edge Voice') },
@@ -381,7 +383,7 @@ export const VoiceTtsView = ({
         <div className={styles.cardTitle}>{tx('朗读服务', 'Read-aloud service')}</div>
         <div className={showEdge ? styles.grid2 : styles.grid3}>
           {providerOptions.map((item) => {
-            const active = config.ttsProvider === item.id
+            const active = effectiveTtsProvider === item.id
             return (
               <button
                 key={item.id}
@@ -399,7 +401,7 @@ export const VoiceTtsView = ({
         </div>
       </div>
 
-      {config.ttsProvider === 'edge' && showEdge ? (
+      {effectiveTtsProvider === 'edge' && showEdge ? (
         <>
           <div className={styles.groupedCard}>
             <button
@@ -451,7 +453,7 @@ export const VoiceTtsView = ({
         </>
       ) : null}
 
-      {config.ttsProvider === 'deepseek' ? (
+      {effectiveTtsProvider === 'deepseek' ? (
         <>
           <div className={styles.card}>
             <div className={styles.fieldLabel}>{tx('音色', 'Voice')}</div>
@@ -498,7 +500,7 @@ export const VoiceTtsView = ({
         </>
       ) : null}
 
-      {config.ttsProvider === 'system' ? (
+      {effectiveTtsProvider === 'system' ? (
         <>
           <div className={styles.groupedCard}>
             <button
@@ -550,7 +552,7 @@ export const VoiceTtsView = ({
         </>
       ) : null}
 
-      {config.ttsProvider === 'openai' ? (
+      {effectiveTtsProvider === 'openai' ? (
         <>
           <div className={styles.card}>
             <div className={styles.cardHeaderRow}>
