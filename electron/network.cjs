@@ -46,8 +46,11 @@ function installNetworkBridge(ipcMain, session) {
     }
     const onDestroyed = () => stopAll(new Error('desktop-network-window-closed'))
     const onRendererGone = () => stopAll(new Error('desktop-network-renderer-gone'))
-    const onNavigate = (_event, _url, _isInPlace, isMainFrame) => {
-      if (isMainFrame) stopAll(new Error('desktop-network-page-reloaded'))
+    const onNavigate = (details, _url, isInPlace, isMainFrame) => {
+      const mainFrame = typeof details?.isMainFrame === 'boolean' ? details.isMainFrame : isMainFrame
+      const sameDocument =
+        typeof details?.isSameDocument === 'boolean' ? details.isSameDocument : isInPlace
+      if (mainFrame && !sameDocument) stopAll(new Error('desktop-network-page-reloaded'))
     }
     sender.on('destroyed', onDestroyed)
     sender.on('render-process-gone', onRendererGone)

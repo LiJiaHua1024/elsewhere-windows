@@ -163,12 +163,35 @@ describe('Electron network IPC bridge', () => {
       const second = harness.open(request({ id: '12345678-1234-1234-1234-123456789abd' }))
       await new Promise((resolve) => setImmediate(resolve))
       assert.equal(harness.listenerCount('did-start-navigation'), 1)
-      harness.emitSender('did-start-navigation', {}, 'app://elsewhere/index.html', false, true)
+      harness.emitSender(
+        'did-start-navigation',
+        { isMainFrame: true, isSameDocument: false },
+        'app://elsewhere/index.html',
+        false,
+        true
+      )
       await assert.rejects(first)
       await assert.rejects(second)
       assert.equal(harness.listenerCount('did-start-navigation'), 0)
       assert.equal(harness.listenerCount('render-process-gone'), 0)
       assert.equal(harness.listenerCount('destroyed'), 0)
+    } finally { harness.stop() }
+  })
+  it('keeps requests alive for same-document navigations', async () => {
+    const harness = makeHarness((_url, init) => new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true })))
+    try {
+      const opening = harness.open(request())
+      await new Promise((resolve) => setImmediate(resolve))
+      harness.emitSender(
+        'did-start-navigation',
+        { isMainFrame: true, isSameDocument: true },
+        'app://elsewhere/index.html#section',
+        true,
+        true
+      )
+      assert.equal(harness.listenerCount('did-start-navigation'), 1)
+      harness.cancel(request().id)
+      await assert.rejects(opening)
     } finally { harness.stop() }
   })
   it('preserves typed errors through the ipc invoke envelope', async () => {
