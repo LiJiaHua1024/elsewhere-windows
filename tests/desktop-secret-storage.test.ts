@@ -39,7 +39,7 @@ describe('Windows desktop secret storage adapter', () => {
     fakeBridge.writeSecret = () => { throw new Error('DPAPI unavailable') }
     assert.equal(storage.readDesktopSecret('failed-migration'), null)
     assert.equal(local.getItem('failed-migration'), 'keep-me')
-    assert.match(storage.getSecretError(), /DPAPI unavailable/)
+    assert.equal(storage.getSecretError(), 'secret-read-failed')
     assert.equal(storage.writeDesktopSecret('failed-migration', 'replace-me'), false)
     assert.equal(local.getItem('failed-migration'), 'keep-me')
   })
@@ -64,6 +64,6 @@ describe('Windows desktop secret storage adapter', () => {
     fakeBridge.writeSecret = () => false
     assert.equal(storage.writeDesktopSecret('api', 'never-plaintext'), false)
     assert.equal(local.getItem('api'), null)
-    assert.match(storage.getSecretError(), /未能保存/)
+    assert.equal(storage.getSecretError(), 'secret-write-failed')
   })
 })

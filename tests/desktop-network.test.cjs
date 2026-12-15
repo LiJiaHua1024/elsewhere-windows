@@ -136,7 +136,7 @@ describe('Electron network IPC bridge', () => {
 
     const blocked = makeHarness(async () => new Response(null, { status: 302, headers: { location: 'https://other.test/' } }))
     try {
-      await assert.rejects(blocked.open(request({ redirect: 'error' })), /不允许重定向/)
+      await assert.rejects(blocked.open(request({ redirect: 'error' })), /redirect-not-allowed/)
     } finally { blocked.stop() }
 
     const manual = makeHarness(async () => new Response('redirect body', { status: 302, headers: { location: 'https://other.test/' } }))
@@ -153,7 +153,7 @@ describe('Electron network IPC bridge', () => {
   it('does not forward authorization in a cross-origin redirect', async () => {
     const harness = makeHarness(async () => new Response(null, { status: 307, headers: { location: 'https://other.test/' } }))
     try {
-      await assert.rejects(harness.open(request({ headers: [['Authorization', 'Bearer local-test']] })), /保护密钥/)
+      await assert.rejects(harness.open(request({ headers: [['Authorization', 'Bearer local-test']] })), /cross-origin-redirect-blocked/)
     } finally { harness.stop() }
   })
   it('cleans up active requests on main-frame navigation and shares one listener set', async () => {

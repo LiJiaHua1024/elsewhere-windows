@@ -57,7 +57,7 @@ export const readDesktopSecret = (key: string): string | null => {
       return null
     }
     if (!desktop.writeSecret(key, legacy)) {
-      throw new Error('无法加密保存原有凭据，原数据保持不变。')
+      throw new Error('secret-migration-failed')
     }
     localStorage.removeItem(key)
     readFailedKeys.delete(key)
@@ -65,7 +65,8 @@ export const readDesktopSecret = (key: string): string | null => {
     return legacy
   } catch (error) {
     readFailedKeys.add(key)
-    publish(key, error instanceof Error ? error.message : '无法读取 Windows 加密凭据。')
+    const code = error instanceof Error ? error.message : ''
+    publish(key, code.startsWith('desktop-secret-') || code.startsWith('secret-') ? code : 'secret-read-failed')
     return null
   }
 }
@@ -77,10 +78,10 @@ export const writeDesktopSecret = (key: string, value: string | null): boolean =
   try {
     // A failed encrypted read must not turn into a destructive write of an empty snapshot.
     if (readFailedKeys.has(key)) {
-      throw new Error('此凭据读取失败，已阻止覆盖。请恢复原 Windows 账户或凭据文件后重新打开应用。')
+      throw new Error('secret-write-blocked')
     }
     if (!desktop.writeSecret(key, value)) {
-      throw new Error('Windows 未能保存加密凭据，请检查磁盘空间和账户权限。')
+      throw new Error('secret-write-failed')
     }
     if (typeof localStorage !== 'undefined') {
       localStorage.removeItem(key)
@@ -88,7 +89,8 @@ export const writeDesktopSecret = (key: string, value: string | null): boolean =
     publish(key)
     return true
   } catch (error) {
-    publish(key, error instanceof Error ? error.message : '无法保存 Windows 加密凭据。')
+    const code = error instanceof Error ? error.message : ''
+    publish(key, code.startsWith('desktop-secret-') || code.startsWith('secret-') ? code : 'secret-write-failed')
     return false
   }
 }

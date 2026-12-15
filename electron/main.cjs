@@ -7,6 +7,7 @@ const { fileURLToPath } = require('node:url')
 const { assertTrustedSender, assetFileUrl, httpUrl, isTrustedPage } = require('./security.cjs')
 const { createSecretStore } = require('./secrets.cjs')
 const { installNetworkBridge } = require('./network.cjs')
+const { normalizeLocale, translate } = require('./i18n.cjs')
 const SECRET_KEYS = require('./secret-keys.json')
 
 app.setName('Elsewhere')
@@ -17,12 +18,16 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: t
 
 let win
 let stopNetwork
+let uiLocale = 'en'
 const hasLock = app.requestSingleInstanceLock()
 if (!hasLock) app.quit()
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus() } })
-  app.whenReady().then(start).catch((error) => {
-    dialog.showErrorBox('Elsewhere 无法启动', error instanceof Error ? error.message : String(error))
+  app.whenReady().then(() => {
+    uiLocale = normalizeLocale(app.getLocale())
+    return start()
+  }).catch((error) => {
+    dialog.showErrorBox(translate(uiLocale, 'startupFailedTitle'), error instanceof Error ? error.message : String(error))
     app.quit()
   })
 }
@@ -44,7 +49,7 @@ const csp = [
 
 async function start() {
   const root = path.join(__dirname, '..', 'dist')
-  if (!fs.existsSync(path.join(root, 'index.html'))) throw new Error('缺少界面文件，请先构建项目或重新安装完整应用。')
+  if (!fs.existsSync(path.join(root, 'index.html'))) throw new Error(translate(uiLocale, 'missingUiFiles'))
   protocol.handle('app', async (request) => {
     try {
       const fileUrl = assetFileUrl(request.url, root)
@@ -104,6 +109,16 @@ async function start() {
     const error = await shell.openPath(app.getPath('userData'))
     if (error) throw new Error(error)
   })
+  ipcMain.on('desktop:locale', (event, locale) => {
+    try {
+      assertTrustedSender(event)
+      if (typeof locale !== 'string') return
+      const nextLocale = normalizeLocale(locale)
+      if (nextLocale === uiLocale) return
+      uiLocale = nextLocale
+      Menu.setApplicationMenu(buildMenu())
+    } catch { /* Ignore untrusted messages. */ }
+  })
   ipcMain.on('desktop:theme', (event, theme) => {
     try {
       assertTrustedSender(event)
@@ -153,7 +168,7 @@ async function start() {
     if (permission !== 'media' || !details.mediaTypes?.length || details.mediaTypes.some((kind) => kind !== 'audio')) return callback(false)
     if (mediaGranted()) return callback(true)
     if (mediaPermission === 'denied') return callback(false)
-    const result = await dialog.showMessageBox(win, { type: 'question', title: '允许使用麦克风？', message: '语音输入需要使用麦克风。', detail: '只有你启动语音输入时才录音。若配置了在线语音识别，录音会发送给你选择的服务。', buttons: ['允许本次会话', '始终允许', '不允许'], defaultId: 0, cancelId: 2 })
+    const result = await dialog.showMessageBox(win, { type: 'question', title: translate(uiLocale, 'micTitle'), message: translate(uiLocale, 'micMessage'), detail: translate(uiLocale, 'micDetail'), buttons: [translate(uiLocale, 'micAllowSession'), translate(uiLocale, 'micAllowAlways'), translate(uiLocale, 'micDeny')], defaultId: 0, cancelId: 2 })
     if (!win || win.isDestroyed()) return callback(false)
     if (result.response === 0) {
       mediaPermission = 'granted'
@@ -271,19 +286,35 @@ function makeWindow() {
     saveWindowState(win)
   })
   win.on('closed', () => { win = undefined })
-  const template = [{ label: '应用', submenu: [
-    { label: '新建对话', click: () => action('new-chat') },
-    { label: '设置', click: () => action('settings') },
-    { label: '搜索聊天', click: () => action('search') },
-    { label: '同步', click: () => action('sync') },
-    { type: 'separator' }, { role: 'quit', label: '退出' },
-  ] }, { label: '编辑', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] }, { label: '显示', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }] }]
-  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+  Menu.setApplicationMenu(buildMenu())
   void win.loadURL('app://elsewhere/index.html').catch((error) => {
     if (!win || win.isDestroyed()) return
-    dialog.showErrorBox('Elsewhere 无法加载界面', error instanceof Error ? error.message : String(error))
+    dialog.showErrorBox(translate(uiLocale, 'loadFailedTitle'), error instanceof Error ? error.message : String(error))
     win.close()
   })
+}
+function buildMenu() {
+  const template = [{ label: translate(uiLocale, 'menuApplication'), submenu: [
+    { label: translate(uiLocale, 'menuNewChat'), click: () => action('new-chat') },
+    { label: translate(uiLocale, 'menuSettings'), click: () => action('settings') },
+    { label: translate(uiLocale, 'menuSearchChats'), click: () => action('search') },
+    { label: translate(uiLocale, 'menuSync'), click: () => action('sync') },
+    { type: 'separator' }, { role: 'quit', label: translate(uiLocale, 'menuQuit') },
+  ] }, { label: translate(uiLocale, 'menuEdit'), submenu: [
+    { role: 'undo', label: translate(uiLocale, 'menuUndo') },
+    { role: 'redo', label: translate(uiLocale, 'menuRedo') },
+    { type: 'separator' },
+    { role: 'cut', label: translate(uiLocale, 'menuCut') },
+    { role: 'copy', label: translate(uiLocale, 'menuCopy') },
+    { role: 'paste', label: translate(uiLocale, 'menuPaste') },
+    { role: 'selectAll', label: translate(uiLocale, 'menuSelectAll') },
+  ] }, { label: translate(uiLocale, 'menuView'), submenu: [
+    { role: 'resetZoom', label: translate(uiLocale, 'menuResetZoom') },
+    { role: 'zoomIn', label: translate(uiLocale, 'menuZoomIn') },
+    { role: 'zoomOut', label: translate(uiLocale, 'menuZoomOut') },
+    { role: 'togglefullscreen', label: translate(uiLocale, 'menuToggleFullscreen') },
+  ] }]
+  return Menu.buildFromTemplate(template)
 }
 app.on('window-all-closed', () => app.quit())
 app.on('before-quit', () => stopNetwork?.())

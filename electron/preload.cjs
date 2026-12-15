@@ -35,6 +35,7 @@ contextBridge.exposeInMainWorld('ElsewhereDesktop', {
   openExternal: (url) => invokeCall('desktop:open-external', url),
   openDataFolder: () => invokeCall('desktop:open-data-folder'),
   setTheme: (theme) => ipcRenderer.send('desktop:theme', theme),
+  setLocale: (locale) => ipcRenderer.send('desktop:locale', locale),
   onFullscreenChange: (listener) => {
     const handler = (_event, fullscreen) => listener(Boolean(fullscreen))
     ipcRenderer.on('desktop:fullscreen', handler)

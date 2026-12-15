@@ -44,10 +44,10 @@ function installNetworkBridge(ipcMain, session) {
     const stopAll = (reason) => {
       for (const state of [...states]) stop(state, reason)
     }
-    const onDestroyed = () => stopAll(new Error('Window closed'))
-    const onRendererGone = () => stopAll(new Error('Renderer process exited'))
+    const onDestroyed = () => stopAll(new Error('desktop-network-window-closed'))
+    const onRendererGone = () => stopAll(new Error('desktop-network-renderer-gone'))
     const onNavigate = (_event, _url, _isInPlace, isMainFrame) => {
-      if (isMainFrame) stopAll(new Error('Page reloaded'))
+      if (isMainFrame) stopAll(new Error('desktop-network-page-reloaded'))
     }
     sender.on('destroyed', onDestroyed)
     sender.on('render-process-gone', onRendererGone)
@@ -66,7 +66,7 @@ function installNetworkBridge(ipcMain, session) {
   }
   const touch = (state) => {
     clearTimeout(state.idleTimer)
-    state.idleTimer = setTimeout(() => stop(state, new Error('连接长时间没有响应，请重试。')), IDLE_TIMEOUT_MS)
+    state.idleTimer = setTimeout(() => stop(state, new Error('desktop-network-idle-timeout')), IDLE_TIMEOUT_MS)
   }
   const send = (state, data) => {
     if (!state.sender.isDestroyed() && !state.stopped) state.sender.send('desktop:network-event', { id: state.id, ...data })
@@ -78,14 +78,14 @@ function installNetworkBridge(ipcMain, session) {
     assertTrustedSender(event)
     const request = validateRequest(input)
     const key = keyFor(event, request.id)
-    if (active.has(key)) throw new Error('Duplicate request identifier')
+    if (active.has(key)) throw new Error('desktop-network-duplicate-request')
     const count = [...active.values()].filter((s) => s.sender === event.sender).length
-    if (count >= MAX_ACTIVE_PER_WINDOW) throw new Error('并行请求过多，请稍后重试。')
+    if (count >= MAX_ACTIVE_PER_WINDOW) throw new Error('desktop-network-too-many-requests')
     state = { id: request.id, key, sender: event.sender, controller: new AbortController(), stopped: false, release: null, idleTimer: null, lifetimeTimer: null, senderRecord: null }
     const senderRecord = getSenderRecord(event.sender)
     senderRecord.states.add(state)
     state.senderRecord = senderRecord
-    state.lifetimeTimer = setTimeout(() => stop(state, new Error('单次请求超过 30 分钟，请重试。')), MAX_LIFETIME_MS)
+    state.lifetimeTimer = setTimeout(() => stop(state, new Error('desktop-network-lifetime-timeout')), MAX_LIFETIME_MS)
     touch(state)
     active.set(key, state)
 
@@ -106,8 +106,8 @@ function installNetworkBridge(ipcMain, session) {
         if (![301, 302, 303, 307, 308].includes(response.status) || !response.headers.get('location')) break
         if (request.redirect === 'manual') break
         await response.body?.cancel()
-        if (request.redirect === 'error') throw new Error('此接口不允许重定向，请在设置中填写最终服务地址。')
-        if (hop === 5) throw new Error('服务器重定向次数过多。')
+        if (request.redirect === 'error') throw new Error('desktop-network-redirect-not-allowed')
+        if (hop === 5) throw new Error('desktop-network-too-many-redirects')
         current = redirectedRequest(current, response.headers.get('location'), response.status)
       }
       const headers = [...response.headers.entries()].filter(([name]) => !['set-cookie', 'set-cookie2'].includes(name.toLowerCase()))
@@ -183,10 +183,10 @@ function installNetworkBridge(ipcMain, session) {
   ipcMain.on('desktop:network-cancel', (event, id) => {
     try {
       const state = getOwn(event, id)
-      if (state) stop(state, new Error('Request cancelled'))
+      if (state) stop(state, new Error('desktop-network-cancelled'))
     } catch { /* Ignore untrusted frames. */ }
   })
-  return () => { for (const state of active.values()) stop(state, new Error('Application exiting')) }
+  return () => { for (const state of active.values()) stop(state, new Error('desktop-network-exiting')) }
 }
 
 module.exports = { installNetworkBridge }
