@@ -1,12 +1,13 @@
 import { desktop } from './bridge.js'
 
-const errors = new Map<string, string>()
+const errors = new Map<string, { message: string; sequence: number }>()
+let errorSequence = 0
 // Only a failed encrypted read blocks later writes; a failed write must stay retryable.
 const readFailedKeys = new Set<string>()
 const listeners = new Set<() => void>()
 const publish = (key: string, message?: string) => {
   if (message) {
-    errors.set(key, message)
+    errors.set(key, { message, sequence: ++errorSequence })
   } else {
     errors.delete(key)
   }
@@ -20,7 +21,15 @@ export const subscribeSecretErrors = (listener: () => void) => {
     listeners.delete(listener)
   }
 }
-export const getSecretError = () => [...errors.values()][0] ?? ''
+export const getSecretError = () => {
+  let latest: { message: string; sequence: number } | null = null
+  for (const entry of errors.values()) {
+    if (!latest || entry.sequence > latest.sequence) {
+      latest = entry
+    }
+  }
+  return latest?.message ?? ''
+}
 
 /** Explicit storage adapter. Existing plaintext is removed only after encryption succeeds. */
 export const readDesktopSecret = (key: string): string | null => {
@@ -30,6 +39,13 @@ export const readDesktopSecret = (key: string): string | null => {
   try {
     const saved = desktop.readSecret(key)
     if (saved !== null) {
+      if (typeof localStorage !== 'undefined') {
+        try {
+          localStorage.removeItem(key)
+        } catch {
+          // A leftover plaintext copy is best-effort cleanup.
+        }
+      }
       readFailedKeys.delete(key)
       publish(key)
       return saved

@@ -39,6 +39,7 @@ const makeHarness = (fetch) => {
   const event = { sender, senderFrame: frame }
   return {
     openRaw: (input) => handlers.get('desktop:network-open')(event, input),
+    openAs: (eventOverride, input) => handlers.get('desktop:network-open')(eventOverride, input),
     open: async (input) => {
       const result = await handlers.get('desktop:network-open')(event, input)
       if (!result?.ok) {
@@ -54,6 +55,7 @@ const makeHarness = (fetch) => {
       for (const callback of [...(senderListeners.get(name) ?? [])]) callback(...args)
     },
     listenerCount: (name) => senderListeners.get(name)?.size ?? 0,
+    sender,
     events,
     stop,
   }
@@ -184,8 +186,12 @@ describe('Electron network IPC bridge', () => {
       await new Promise((resolve) => setImmediate(resolve))
       harness.cancel(request().id)
       await assert.rejects(opening)
-      const badEvent = { sender: { ...harness.event?.sender }, senderFrame: { url: 'https://elsewhere.invalid' } }
-      assert.ok(badEvent)
+      const badResult = await harness.openAs(
+        { sender: harness.sender, senderFrame: { url: 'https://elsewhere.invalid' } },
+        request()
+      )
+      assert.equal(badResult.ok, false)
+      assert.match(badResult.error, /Only the local application/)
     } finally { harness.stop() }
   })
 })
