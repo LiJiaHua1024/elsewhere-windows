@@ -267,11 +267,13 @@ function makeWindow() {
     try { void shell.openExternal(httpUrl(url).href) } catch { /* App navigation stays local. */ }
   })
   win.webContents.on('will-attach-webview', (event) => event.preventDefault())
-  const notifyFullscreen = () => {
-    if (win && !win.isDestroyed()) win.webContents.send('desktop:fullscreen', win.isFullScreen())
+  const notifyFullscreen = (fullscreen) => {
+    if (win && !win.isDestroyed()) win.webContents.send('desktop:fullscreen', fullscreen)
   }
-  win.on('enter-full-screen', notifyFullscreen)
-  win.on('leave-full-screen', notifyFullscreen)
+  // isFullScreen() is not guaranteed to reflect the final state while these events run,
+  // so the event itself is the source of truth.
+  win.on('enter-full-screen', () => notifyFullscreen(true))
+  win.on('leave-full-screen', () => notifyFullscreen(false))
   win.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return
     if (((input.control || input.meta) && input.code === 'KeyR') || input.code === 'F5') {
