@@ -85,8 +85,12 @@ function installNetworkBridge(ipcMain, session) {
               await nextCredit()
               state.release = null
               if (state.stopped) break
-              const part = await reader.read()
-              touch(state)
+              let part
+              do {
+                part = await reader.read()
+                touch(state)
+              } while (!part.done && part.value.byteLength === 0 && !state.stopped)
+              if (state.stopped) break
               if (part.done) break
               // A network read can exceed our IPC chunk size. Each subdivision consumes a credit.
               for (let offset = 0; offset < part.value.byteLength; offset += CHUNK_BYTES) {

@@ -70,6 +70,30 @@ describe('Electron network IPC bridge', () => {
       assert.equal(harness.events.filter((event) => event.type === 'data').length, 1)
     } finally { harness.stop() }
   })
+  it('skips empty stream chunks without stalling the response', async () => {
+    const chunks = [new Uint8Array(0), new TextEncoder().encode('payload'), new Uint8Array(0)]
+    const reader = {
+      read: async () => (chunks.length ? { done: false, value: chunks.shift() } : { done: true }),
+      cancel: async () => {},
+    }
+    const harness = makeHarness(async () => ({
+      status: 200,
+      statusText: 'OK',
+      headers: new Headers(),
+      url: 'https://public.test/data',
+      body: { getReader: () => reader },
+    }))
+    try {
+      const meta = await harness.open(request())
+      assert.equal(meta.status, 200)
+      harness.pull(request().id)
+      await waitFor(() => harness.events.some((event) => event.type === 'data'))
+      const data = harness.events.find((event) => event.type === 'data')
+      assert.equal(new TextDecoder().decode(data.bytes), 'payload')
+      harness.pull(request().id)
+      await waitFor(() => harness.events.some((event) => event.type === 'end'))
+    } finally { harness.stop() }
+  })
   it('follows same-origin and credential-free public redirects, but honors error/manual policy', async () => {
     const calls = []
     const responses = [
