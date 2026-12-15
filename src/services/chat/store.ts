@@ -831,6 +831,9 @@ export const clearPendingJump = (nonce?: number) => {
 }
 
 const writeSessionTitle = (id: string, title: string, reportError = true) => {
+  if (deletingSessions.has(id)) {
+    return
+  }
   touchSessionMutation(id)
   updateBackgroundStream(id, { title })
   if (getSession(id)) {
@@ -2211,10 +2214,17 @@ export const applyRemoteSessionSync = async ({
   }
   const lockedDeletes = new Set<string>()
   try {
+    // Lock every pending delete before the first await so a local edit to a later
+    // session cannot slip into the gap between two IndexedDB deletions.
     for (const id of deleteTargets) {
-      // Lock the id while IndexedDB is deleting so local edits cannot race the memory update.
       deletingSessions.add(id)
       lockedDeletes.add(id)
+    }
+    for (const id of deleteTargets) {
+      if (modified(id)) {
+        skipped.add(id)
+        continue
+      }
       await db.deleteSession(id)
     }
     // Suppress only the remote UI updates, not edits made while storage was busy.
